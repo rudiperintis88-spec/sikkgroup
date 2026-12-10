@@ -398,7 +398,11 @@ function fmtPol(v) {
 }
 
 /* ---------- Susun AM seperti SB ---------- */
+const INFO_ROW = /^\s*jumlah\s+(wo|sikk|vehicle\s*out)\b/i;     // baris penjelasan di bawah sheet ("Jumlah WO : 18.577"), bukan data
+function isInfoRow(r) { for (let i = 0; i < 4 && i < r.length; i++) if (INFO_ROW.test(String(r[i] == null ? '' : r[i]))) return true; return false; }
 function build(d, br, sb, am, sa) {
+  const info = [];
+  sb = sb.filter((r, i) => i === 0 || !isInfoRow(r));
   const saH = sa[0];
   const saCode = need(colIdx(saH, 'Advisor'), 'Advisor', SHEET_SA);
   const saName = need(colIdx(saH, 'Nama Advisor'), 'Nama Advisor', SHEET_SA);
@@ -460,6 +464,7 @@ function build(d, br, sb, am, sa) {
   for (let i = 1; i < am.length; i++) {
     const r = am[i];
     if (r.every(x => val(x) === '')) continue;
+    if (isInfoRow(r)) { info.push(r.map(val).find(x => INFO_ROW.test(x))); continue; }
     const sn = val(r[A.sikkNo]), wn = val(r[A.wo]);
     let m = null, src = 'NONE';
     if (sn) {
@@ -501,7 +506,7 @@ function build(d, br, sb, am, sa) {
   d.both = out.filter(r => !r[8] && !r[12]);   // belum ada No SIKK dan belum ada Keterangan
   const fx = [T.keluar, T.p].filter(i => i >= 0);   // Data Sebelumnya apa adanya, hanya kolom Tgl Keluar & kolom P dirapikan ke DD/MM/YYYY
   sb = sb.map((r, i) => { if (!i) return r; const c = r.slice(); fx.forEach(k => { if (c[k] != null) c[k] = fmtTgl(c[k]); }); return c; });
-  d.sb = sb; d.am = am; d.sa = sa; d.out = out; d.head = head; d.stat = stat;
+  d.sb = sb; d.am = am; d.sa = sa; d.out = out; d.head = head; d.stat = stat; d.info = info;
 }
 
 async function loadBranch(key) {
@@ -1138,7 +1143,8 @@ async function exportXLSX(items, scope, base) {
       r0 = 7;
     }
     it.head.forEach((h, c) => {
-      const x = ws.getCell(r0, c + 1); x.value = (h === '' || h == null) ? null : h;
+      if (h === '' || h == null) return;                  // kolom tanpa judul: polos
+      const x = ws.getCell(r0, c + 1); x.value = h;
       x.font = F10B; x.fill = YEL; x.alignment = { horizontal: 'center', vertical: 'top' }; x.border = BOX;
     });
     const W1 = { AM: [8.7, 17.5, 18.4, 23.5, 8.4, 23.5, 41.3, 18.8, 19.1, 18.8, 27.2, 8.1, 16, 27.6, 14.9, 13.1, 14],
@@ -1149,17 +1155,13 @@ async function exportXLSX(items, scope, base) {
     it.head.forEach((h, c) => { ws.getColumn(c + 1).width = lay === 'db' ? (WDB[c] || 12) : lay === 'sheet1' ? (W1[c] || 14) : Math.min(40, Math.max(12, String(h).length + 4)); });
     const numCols = []; it.head.forEach((h, c) => { if (String(h).trim() === 'No') numCols.push(c); });
     const INFO = /^\s*jumlah\s+(wo|sikk|vehicle\s*out)\b/i;
-    // gaya (font, garis, format tanggal) dipasang per kolom, bukan per sel, supaya export ratusan ribu sel tetap ringan
+    // gaya dipasang per sel data saja (bukan per kolom) supaya baris kosong dan baris judul tidak ikut bergaris
     const DT = /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i, DTT = /^(sikk tgl|vhc out)$/i;
-    it.head.forEach((h, c) => {
-      const st = { font: F10, alignment: TOP, border: BOX };
-      const hn = String(h).trim();
-      if (DT.test(hn)) st.numFmt = 'dd/mm/yyyy'; else if (DTT.test(hn)) st.numFmt = 'dd/mm/yyyy  hh:mm:ss';
-      ws.getColumn(c + 1).style = st;
-    });
+    const colFmt = it.head.map(h => { const hn = String(h).trim(); return DT.test(hn) ? 'dd/mm/yyyy' : DTT.test(hn) ? 'dd/mm/yyyy  hh:mm:ss' : null; });
+    const hasHead = it.head.map(h => !(h === '' || h == null));
     it.rows.forEach((r, ri) => {
       const info = INFO.test(r[1] || '');
-      const vals = new Array(nc);
+      const row = ws.getRow(r0 + 1 + ri);
       for (let c = 0; c < nc; c++) {
         let v = r[c];
         if (v === '' || v == null) v = null;
@@ -1168,10 +1170,15 @@ async function exportXLSX(items, scope, base) {
           const p = parseTgl(v);
           if (p) v = new Date(Date.UTC(p.y, p.m - 1, p.d, p.hh || 0, p.hh != null ? p.mi : 0, p.hh != null ? (p.ss || 0) : 0));
         }
-        vals[c] = v;
+        if (v === null && !hasHead[c]) continue;            // kolom tanpa judul dan tanpa isi: dibiarkan polos seperti di Excel
+        const x = row.getCell(c + 1);
+        if (v !== null) x.value = v;
+        x.font = F10; x.alignment = TOP; x.border = BOX;
+        if (colFmt[c] && v instanceof Date) x.numFmt = colFmt[c];
       }
-      ws.addRow(vals);
     });
+    const dInfo = (S.data[S.cur] || {}).info;                // baris penjelasan "Jumlah WO/SIKK/Vehicle Out" seperti di bawah sheet Excel
+    if (dInfo && dInfo.length && ['prev', 'db', 'out'].includes(it.tab)) dInfo.forEach((t, i) => { const x = ws.getCell(r0 + 1 + it.rows.length + i, 2); x.value = t; x.font = F10; x.alignment = TOP; });
     ws.views = lay === 'sa' ? [{ state: 'frozen', ySplit: 1 }] : [{ state: 'frozen', ySplit: 7 }];
   });
   const buf = await wb.xlsx.writeBuffer();
