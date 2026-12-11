@@ -1170,10 +1170,10 @@ async function exportXLSX(items, scope, base) {
           const p = parseTgl(v);
           if (p) v = new Date(Date.UTC(p.y, p.m - 1, p.d, p.hh || 0, p.hh != null ? p.mi : 0, p.hh != null ? (p.ss || 0) : 0));
         }
-        if (v === null && !hasHead[c]) continue;            // kolom tanpa judul dan tanpa isi: dibiarkan polos seperti di Excel
+        if (v === null && !hasHead[c]) continue;            // kolom tanpa judul: tanpa garis (isinya, bila ada, tetap ditulis)
         const x = row.getCell(c + 1);
         if (v !== null) x.value = v;
-        x.font = F10; x.alignment = TOP; x.border = BOX;
+        x.font = F10; x.alignment = TOP; if (hasHead[c]) x.border = BOX;
         if (colFmt[c] && v instanceof Date) x.numFmt = colFmt[c];
       }
     });
