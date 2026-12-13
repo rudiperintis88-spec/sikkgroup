@@ -1134,9 +1134,15 @@ function recheckItem() {         // SIKK No terisi tapi Vhc Out kosong, dan Unit
   const d = scoped(), head = d.head.slice(); head[SI()] = 'Sumber Data';
   const wip = baCfg().lines.findIndex(l => /work\s+in\s+(process|progress)/i.test(l.t));
   const fmt = r => r.map((x, i) => i === SI() ? (SRC_TXT[x] || x) : (x == null ? '' : x));
+  const tm = v => { const p = parseTgl(v); return p ? Date.UTC(p.y, p.m - 1, p.d, p.hh || 0, p.mi || 0, p.ss || 0) : null; };
+  const cmpT = (x, y) => (x === y ? 0 : x === null ? 1 : y === null ? -1 : x - y);        // tanggal kosong di bawah
+  const cmpS = (x, y) => { x = String(x == null ? '' : x).trim(); y = String(y == null ? '' : y).trim(); return x === y ? 0 : !x ? 1 : !y ? -1 : x.localeCompare(y, 'id', { sensitivity: 'base' }); };
+  const sorted = (rows, cmp) => rows.map((r, i) => ({ r, i })).sort((a, c) => cmp(a.r, c.r) || a.i - c.i).map(x => x.r);
+  const t1 = sorted(d.out.filter(r => val(r[8]) && !val(r[9]) && !val(r[10])), (a, c) => cmpT(tm(a[7]), tm(c[7])) || cmpS(a[8], c[8]));      // urut SIKK Tgl lalu SIKK No
+  const t2 = sorted(wip < 0 ? [] : d.out.filter(r => baIdx(r) === wip), (a, c) => cmpS(a[5], c[5]) || cmpT(tm(a[1]), tm(c[1])) || cmpS(a[3], c[3]));   // urut Nama Advisor lalu TglWO
   return { tab: 'recheck', title: 'Recheck', head, blocks: [
-    { label: 'SIKK No tanpa Vhc Out', rows: d.out.filter(r => val(r[8]) && !val(r[9]) && !val(r[10])).map(fmt) },   // Vhc Out diutamakan; bila kosong, Satpam terisi juga dianggap sudah keluar
-    { label: 'Unit PKB/WO Work In Process', rows: wip < 0 ? [] : d.out.filter(r => baIdx(r) === wip).map(fmt) }
+    { label: 'SIKK No tanpa Vhc Out', rows: t1.map(fmt) },   // Vhc Out diutamakan; bila kosong, Satpam terisi juga dianggap sudah keluar
+    { label: 'Unit PKB/WO Work In Process', rows: t2.map(fmt) }
   ] };
 }
 /* Export Periksa SIKK: hanya Database, Sheet1 (= Data Terbaru), Per No SIKK, Per Tgl WO, Recheck dan Berita Acara */
