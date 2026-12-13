@@ -25,6 +25,32 @@
   nav button.on{background:var(--navy);color:#fff;font-weight:600}
   main{max-width:1500px;margin:0 auto;padding:26px 28px 50px}
   [hidden]{display:none!important}
+
+  /* Kelola User */
+  .uv{max-width:1100px;margin:0 auto;padding:26px 28px 50px}
+  .uv h1{font-size:26px}
+  .uv .ubar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .uv .ubtn{border:1px solid var(--line);background:#fff;font:inherit;font-size:13px;font-weight:500;padding:7px 14px;border-radius:8px;cursor:pointer}
+  .uv .ubtn:hover{background:#f2f4f7}
+  .uv .ubtn.pri{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:600}
+  .uv .ubtn.red{color:var(--red);border-color:#f3c4c0}
+  .uv .ubtn:disabled{opacity:.55;cursor:default}
+  .uv .ucard{border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0 22px}
+  .uv .ucard h3{margin:0 0 12px;font-size:15px}
+  .uv .urow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .uv input[type=text],.uv input[type=password]{font:inherit;padding:8px 12px;border:1px solid #cfd4dc;border-radius:8px;min-width:210px}
+  .uv .ugrp{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:6px 0}
+  .uv .ugrp b{font-weight:600;min-width:58px}
+  .uv .ugrp label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+  .uv .umsg{min-height:18px;font-size:13px;margin-top:8px}
+  .uv .umsg.err{color:var(--red)}.uv .umsg.ok{color:var(--green)}
+  .uv table{border-collapse:collapse;width:100%}
+  .uv th,.uv td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;font-size:13px;vertical-align:middle}
+  .uv th{background:#f7f8fa;font-weight:600}
+  .uv .ust{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600}
+  .uv .ust.a{background:#dcf5e4;color:#15803d}.uv .ust.n{background:#fbdedb;color:#b42318}
+  .uv td.ak{display:flex;gap:6px;flex-wrap:wrap}
+  .uv .uerr{color:var(--red);font-size:13px;margin:8px 0}
   .head{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;align-items:flex-start}
   h1{margin:0;font:700 28px/1.15 var(--sans);letter-spacing:-.3px}
   .k .yr{margin-top:8px}
@@ -174,7 +200,7 @@
 <div class="gate" id="gate">
   <form class="gbox" id="gform" autocomplete="off" novalidate>
     <h2>SIKK Group</h2>
-    <input id="gName" type="text" placeholder="Nama" aria-label="Nama" autocomplete="off">
+    <input id="gName" type="text" placeholder="Nama / Username" aria-label="Nama atau username" autocomplete="off">
     <div class="gpw">
       <input id="gPw" type="password" placeholder="Masukkan password" aria-label="Password" autocomplete="off">
       <button type="button" id="gEye" aria-label="Tampilkan password" title="Tampilkan / sembunyikan password">
@@ -248,6 +274,38 @@
   <div class="note" id="note"></div>
 </main>
 
+<section class="uv" id="usrView" hidden>
+  <div class="ubar">
+    <div><h1>Kelola User</h1><div class="per">Daftarkan akun login untuk SIKK Group dan atur cabang serta tab yang boleh dibuka.</div></div>
+    <button class="ubtn" id="uReload">Muat ulang</button>
+  </div>
+  <div class="uerr" id="uErr"></div>
+  <div class="ucard">
+    <h3>Daftarkan user baru</h3>
+    <div class="urow">
+      <input type="text" id="uNew" placeholder="Username" autocomplete="off">
+      <input type="password" id="uPw" placeholder="Password (min. 6 karakter)" autocomplete="new-password">
+      <button class="ubtn pri" id="uAdd">Tambah</button>
+    </div>
+    <div class="ugrp" id="uCab"><b>Cabang:</b></div>
+    <div class="ugrp" id="uTab"><b>Tab:</b></div>
+    <div class="umsg" id="uMsg"></div>
+  </div>
+  <h3 id="uHead" style="margin:0 0 8px;font-size:15px">User terdaftar</h3>
+  <div class="tbl"><table id="uTbl"></table></div>
+</section>
+
+<div class="modal" id="uModal" hidden>
+  <div class="mbox">
+    <h3 id="uMT">Atur akses</h3>
+    <p class="mp" id="uMP"></p>
+    <div id="uMPw" hidden><input type="password" id="uMPwIn" placeholder="Password baru (min. 6 karakter)" autocomplete="new-password" style="font:inherit;padding:8px 12px;border:1px solid #cfd4dc;border-radius:8px;width:100%"></div>
+    <div id="uMAk" hidden><div class="ugrp" id="uMCab"><b>Cabang:</b></div><div class="ugrp" id="uMTab"><b>Tab:</b></div></div>
+    <div class="mnote" id="uMNote"></div>
+    <div class="mbtn"><button id="uMCancel">Batal</button><button id="uMGo" class="go">Simpan</button></div>
+  </div>
+</div>
+
 <div class="modal" id="modal" hidden>
   <div class="mbox">
     <h3 id="mTitle">Export</h3>
@@ -301,6 +359,7 @@ const fnum = n => Number(n).toLocaleString('id-ID');
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const pad = n => String(n).padStart(2, '0');
 
+let ACC = null, ADM = false, ADMH = '';   // ACC = {b:[kode cabang], t:[kode tab]} bila akses dibatasi; ADM = login master
 const S = { cur: 'AM', tab: 'out', page: 0, loading: false, data: {}, sort: {}, memo: null, year: '', month: '' };
 const OUTLIKE = ['out', 'nosikk', 'noket', 'both'];     // tab yang memakai susunan kolom Data Terbaru
 
@@ -694,7 +753,7 @@ function render() {
       ? 'Menampilkan ' + fnum(d.out.length) + ' dari ' + fnum(raw.out.length) + ' baris (berdasarkan TglWO)' : '';
   }
 
-  $('nav').innerHTML = BR.map(b => '<button data-k="' + b.key + '" class="' + (b.key === S.cur ? 'on' : '') + '">' + esc(b.name) + '</button>').join('');
+  $('nav').innerHTML = allowedBR().map(b => '<button data-k="' + b.key + '" class="' + (b.key === S.cur && !usrOn ? 'on' : '') + '">' + esc(b.name) + '</button>').join('') + (ADM ? '<button data-u="1" class="' + (usrOn ? 'on' : '') + '">Kelola User</button>' : '');
   $('title').textContent = 'SIKK ' + br.name;
   document.title = 'SIKK ' + br.name;
   $('btnRefresh').disabled = S.loading;
@@ -765,14 +824,14 @@ function render() {
       ['sa', SHEET_SA + ' (' + cnt(d.sa) + ')'],
       ['ba', 'Berita Acara']
     ];
-    pl.innerHTML = tabs.map(t => '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + esc(t[1]) + '</button>').join('');
+    pl.innerHTML = tabs.filter(t => tabOk(t[0])).map(t => '<button data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + esc(t[1]) + '</button>').join('');
   } else pl.innerHTML = '';
 
   $('tools').hidden = !hasData;
   const isOut = OUTLIKE.includes(S.tab);
   ['fSrc', 'fAdv', 'fP'].forEach(id => { $(id).style.display = isOut ? '' : 'none'; });
   $('q').style.display = S.tab === 'ba' ? 'none' : '';
-  $('btnPdf').disabled = !hasData; $('btnXls').disabled = !hasData; $('btnPeriksa').disabled = !hasData;
+  $('btnPdf').disabled = !hasData; $('btnXls').disabled = !hasData; $('btnPeriksa').disabled = !hasData || !['db', 'out', 'ba'].every(tabOk);
 
   $('baDetail').innerHTML = '';
   if (hasData && S.tab === 'ba') {
@@ -1042,7 +1101,10 @@ function popToTab() {            // tutup popup dan tampilkan daftar yang sama d
 
 /* ---------- Export PDF & Excel (langsung unduh, tanpa dialog cetak) ---------- */
 const TAB_LABEL = { prev: 'Data Sebelumnya', db: 'Database', out: 'Data Terbaru', nosikk: 'Belum Ada No SIKK', noket: 'Belum Ada Keterangan', both: 'Tanpa No SIKK & Keterangan', sa: SHEET_SA, ba: 'Berita Acara' };
-const TAB_ORDER = ['prev', 'db', 'out', 'nosikk', 'noket', 'both', 'sa', 'ba'];
+const TAB_ORDER_ALL = ['prev', 'db', 'out', 'nosikk', 'noket', 'both', 'sa', 'ba'];
+function allowedBR() { return ACC ? BR.filter(b => ACC.b.includes(b.key)) : BR; }
+function tabOk(t) { return !ACC || ACC.t.includes(t); }
+const TAB_ORDER = TAB_ORDER_ALL.slice();   // dipersempit sesuai akses saat login
 const SRC_TXT = { SIKK: 'SIKK No', WO: 'No WO', NONE: 'Tidak ketemu' };
 const PDF_MAX = 5000;
 
@@ -1413,7 +1475,10 @@ async function doExport() {
 
 /* ---------- Event ---------- */
 $('nav').addEventListener('click', e => {
+  const ub = e.target.closest('button[data-u]');
+  if (ub) { if (ADM) showUsers(true); return; }
   const b = e.target.closest('button[data-k]'); if (!b) return;
+  if (usrOn) showUsers(false);
   S.cur = b.dataset.k; S.tab = 'out'; S.page = 0; S.sort = {}; S.year = ''; S.month = '';
   $('q').value = ''; $('fSrc').value = ''; $('fAdv').value = ''; $('fP').value = '';
   render();
@@ -1505,6 +1570,118 @@ function sendLoginNotif(nama, cabang, pwTyped, loc){
   });
 }
 
+/* ---------- Kelola User (akun login lewat Apps Script + sheet "User") ---------- */
+const URL_USER = 'https://script.google.com/macros/s/AKfycbzZXA3LIF9212BCu4F2ZU5PlbcjkbbPuGY2o0ON8aNa5X_5Fs96q88OaVVPqUwYdNbbmw/exec';   // isi dengan URL aplikasi web (berakhiran /exec) dari Code_KelolaUser_SIKK.gs setelah diterapkan
+const ADMIN_USER = 'rudi zhang';   // harus sama dengan NAMA_ADMIN di skrip (huruf kecil)
+const CAB_OPT = [['am', 'GR Adam Malik', 'AM'], ['pf', 'GR Flamboyan', 'PF'], ['bp', 'Body Repair', 'BP'], ['ox', 'Otoxpert', 'OX']];
+const TAB_OPT = [['prev', 'Data Sebelumnya'], ['db', 'Database'], ['out', 'Data Terbaru'], ['nosikk', 'Belum Ada No SIKK'], ['noket', 'Belum Ada Keterangan'], ['both', 'Tanpa No SIKK & Keterangan'], ['sa', 'Data SA'], ['ba', 'Berita Acara']];
+let usrOn = false;
+function usrNorm(n) { return String(n || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+function parseAkses(a) {
+  a = String(a || ''); if (!a) return null;
+  const m = a.split('|'); if (m.length !== 2) return { b: [], t: [] };
+  return { b: m[0].split(',').filter(Boolean).map(x => x.toUpperCase()), t: m[1].split(',').filter(Boolean) };
+}
+function usrCall(params) {
+  return new Promise((resolve, reject) => {
+    if (!URL_USER) { reject(new Error('URL_USER belum diisi.')); return; }
+    const cb = '_ucb_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const sc = document.createElement('script'); let done = false;
+    const end = () => { clearTimeout(tm); try { delete window[cb]; } catch (e) { window[cb] = undefined; } if (sc.parentNode) sc.parentNode.removeChild(sc); };
+    const tm = setTimeout(() => { if (!done) { done = true; end(); reject(new Error('Server tidak merespons.')); } }, 20000);
+    window[cb] = d => { if (done) return; done = true; end(); resolve(d || { ok: false, msg: 'Respons kosong.' }); };
+    sc.onerror = () => { if (!done) { done = true; end(); reject(new Error('Tidak bisa menghubungi server.')); } };
+    sc.src = URL_USER + '?' + Object.keys(params).map(k => k + '=' + encodeURIComponent(params[k])).join('&') + '&callback=' + cb;
+    document.body.appendChild(sc);
+  });
+}
+function applyAccess() {
+  TAB_ORDER.length = 0; TAB_ORDER_ALL.filter(tabOk).forEach(t => TAB_ORDER.push(t));
+  const brs = allowedBR();
+  if (brs.length && !brs.some(b => b.key === S.cur)) S.cur = brs[0].key;
+  S.tab = tabOk('out') ? 'out' : (TAB_ORDER[0] || 'out');
+  usrOn = false;
+}
+function showUsers(on) {
+  usrOn = !!on;
+  document.querySelector('main').hidden = usrOn; $('usrView').hidden = !usrOn;
+  render();
+  if (usrOn) { buildChecks('uCab', 'uTab', null); loadUsers(); }
+}
+function buildChecks(cabId, tabId, akses) {
+  const a = parseAkses(akses), all = !a;
+  $(cabId).innerHTML = '<b>Cabang:</b>' + CAB_OPT.map(c => '<label><input type="checkbox" value="' + c[0] + '"' + (all || a.b.includes(c[2]) ? ' checked' : '') + '> ' + esc(c[1]) + '</label>').join('');
+  $(tabId).innerHTML = '<b>Tab:</b>' + TAB_OPT.map(t => '<label><input type="checkbox" value="' + t[0] + '"' + (all || a.t.includes(t[0]) ? ' checked' : '') + '> ' + esc(t[1]) + '</label>').join('');
+}
+function readChecks(cabId, tabId) {
+  const b = [...$(cabId).querySelectorAll('input:checked')].map(i => i.value), t = [...$(tabId).querySelectorAll('input:checked')].map(i => i.value);
+  if (!b.length || !t.length) return null;
+  return (b.length === CAB_OPT.length && t.length === TAB_OPT.length) ? '' : b.join(',') + '|' + t.join(',');
+}
+function aksesText(a) {
+  const x = parseAkses(a); if (!x) return 'Semua';
+  const cb = CAB_OPT.filter(c => x.b.includes(c[2])).map(c => c[1]), tb = TAB_OPT.filter(t => x.t.includes(t[0])).map(t => t[1]);
+  return 'Cabang: ' + (cb.join(', ') || '-') + ' | Tab: ' + (tb.join(', ') || '-');
+}
+let USERS = [];
+async function adminCall(params) { return usrCall(Object.assign({ a: ADMH }, params)); }
+function uMsg(t, ok) { $('uMsg').className = 'umsg ' + (ok ? 'ok' : 'err'); $('uMsg').textContent = t || ''; }
+async function loadUsers() {
+  $('uErr').textContent = ''; $('uReload').disabled = true;
+  if (!URL_USER) { $('uErr').textContent = 'URL_USER belum diisi di file HTML. Terapkan Code_KelolaUser_SIKK.gs lalu isi URL /exec-nya.'; $('uReload').disabled = false; USERS = []; drawUsers(); return; }
+  try {
+    const r = await adminCall({ action: 'list' });
+    if (!r.ok) throw new Error(r.msg || 'Gagal memuat.');
+    USERS = r.users || []; drawUsers();
+  } catch (e) { $('uErr').textContent = 'Gagal memuat daftar user: ' + e.message; }
+  $('uReload').disabled = false;
+}
+function drawUsers() {
+  $('uHead').textContent = 'User terdaftar (' + USERS.length + ')';
+  $('uTbl').innerHTML = '<thead><tr><th>No</th><th>Username</th><th>Status</th><th>Dibuat</th><th>Login terakhir</th><th>Akses</th><th>Aksi</th></tr></thead><tbody>' +
+    (USERS.length ? USERS.map((u, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(u.user) + '</td><td><span class="ust ' + (u.status === 'Aktif' ? 'a' : 'n') + '">' + esc(u.status) + '</span></td><td>' + esc(u.dibuat) + '</td><td>' + esc(u.terakhir || '-') + '</td><td>' + esc(aksesText(u.akses)) + '</td>' +
+      '<td class="ak"><button class="ubtn" data-a="akses" data-i="' + i + '">Atur akses</button><button class="ubtn" data-a="status" data-i="' + i + '">' + (u.status === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan') + '</button><button class="ubtn" data-a="reset" data-i="' + i + '">Reset password</button><button class="ubtn red" data-a="del" data-i="' + i + '">Hapus</button></td></tr>').join('')
+      : '<tr><td colspan="7" style="color:#667085">Belum ada user terdaftar.</td></tr>') + '</tbody>';
+}
+$('uReload').onclick = loadUsers;
+$('uAdd').onclick = async () => {
+  const nama = String($('uNew').value || '').trim().replace(/\s+/g, ' '), pw = $('uPw').value;
+  if (nama.length < 3 || nama.length > 40 || /[<>=+@"]/.test(nama)) { uMsg('Username 3-40 karakter, tanpa < > = + @ ".'); return; }
+  if (usrNorm(nama) === ADMIN_USER) { uMsg('Username ini dipakai admin.'); return; }
+  if (pw.length < 6) { uMsg('Password minimal 6 karakter.'); return; }
+  const k = readChecks('uCab', 'uTab'); if (k === null) { uMsg('Pilih minimal satu cabang dan satu tab.'); return; }
+  $('uAdd').disabled = true; uMsg('Menyimpan...', true);
+  try {
+    const r = await adminCall({ action: 'add', u: usrNorm(nama), n: nama, p: await hashPw('pp|' + usrNorm(nama) + '|' + pw), k });
+    if (!r.ok) throw new Error(r.msg || 'Gagal.');
+    $('uNew').value = ''; $('uPw').value = ''; buildChecks('uCab', 'uTab', null); uMsg('User "' + nama + '" ditambahkan.', true); await loadUsers();
+  } catch (e) { uMsg(e.message); }
+  $('uAdd').disabled = false;
+};
+let uAct = null;
+function openUM(kind, i) {
+  const u = USERS[i]; uAct = { kind, u };
+  $('uMNote').textContent = ''; $('uMPw').hidden = kind !== 'reset'; $('uMAk').hidden = kind !== 'akses'; $('uMPwIn').value = '';
+  $('uMGo').className = 'go'; $('uMGo').disabled = false;
+  if (kind === 'akses') { $('uMT').textContent = 'Atur akses'; $('uMP').textContent = 'Akses untuk "' + u.user + '".'; buildChecks('uMCab', 'uMTab', u.akses); $('uMGo').textContent = 'Simpan'; }
+  else if (kind === 'reset') { $('uMT').textContent = 'Reset password'; $('uMP').textContent = 'Password baru untuk "' + u.user + '".'; $('uMGo').textContent = 'Simpan'; }
+  else if (kind === 'status') { const n = u.status === 'Aktif'; $('uMT').textContent = n ? 'Nonaktifkan user' : 'Aktifkan user'; $('uMP').textContent = n ? '"' + u.user + '" tidak bisa login sampai diaktifkan lagi.' : '"' + u.user + '" bisa login kembali.'; $('uMGo').textContent = n ? 'Nonaktifkan' : 'Aktifkan'; }
+  else { $('uMT').textContent = 'Hapus user'; $('uMP').textContent = 'Hapus "' + u.user + '" permanen? Tindakan ini tidak bisa dibatalkan.'; $('uMGo').textContent = 'Hapus'; }
+  $('uModal').hidden = false;
+}
+$('uTbl').addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (b) openUM(b.dataset.a, +b.dataset.i); });
+$('uMCancel').onclick = () => { $('uModal').hidden = true; };
+$('uMGo').onclick = async () => {
+  if (!uAct) return; const { kind, u } = uAct; const un = usrNorm(u.user); let q;
+  if (kind === 'akses') { const k = readChecks('uMCab', 'uMTab'); if (k === null) { $('uMNote').className = 'mnote err'; $('uMNote').textContent = 'Pilih minimal satu cabang dan satu tab.'; return; } q = { action: 'akses', u: un, k }; }
+  else if (kind === 'reset') { const pw = $('uMPwIn').value; if (pw.length < 6) { $('uMNote').className = 'mnote err'; $('uMNote').textContent = 'Password minimal 6 karakter.'; return; } q = { action: 'reset', u: un, p: await hashPw('pp|' + un + '|' + pw) }; }
+  else if (kind === 'status') q = { action: 'status', u: un, s: u.status === 'Aktif' ? 'Nonaktif' : 'Aktif' };
+  else q = { action: 'del', u: un };
+  $('uMGo').disabled = true; $('uMNote').className = 'mnote'; $('uMNote').textContent = 'Menyimpan...';
+  try { const r = await adminCall(q); if (!r.ok) throw new Error(r.msg || 'Gagal.'); $('uModal').hidden = true; await loadUsers(); }
+  catch (er) { $('uMNote').className = 'mnote err'; $('uMNote').textContent = er.message; $('uMGo').disabled = false; }
+};
+
 function sha256(str) {                        // cadangan bila crypto.subtle tidak tersedia (mis. halaman http)
   const K = [], H = [];
   const rr = (v, n) => (v >>> n) | (v << (32 - n));
@@ -1579,15 +1756,26 @@ $('gEye').addEventListener('click', () => {
 });
 $('gform').addEventListener('submit', async e => {
   e.preventDefault();
-  const name = $('gName').value.trim().replace(/\s+/g, ' '), pw = $('gPw').value;
-  const ne = nameError(name);
-  if (ne) { $('gErr').textContent = ne; $('gName').focus(); return; }
+  let name = $('gName').value.trim().replace(/\s+/g, ' '); const pw = $('gPw').value;
+  if (!name) { $('gErr').textContent = 'Nama / username belum diisi.'; $('gName').focus(); return; }
   if (!pw) { $('gErr').textContent = 'Password belum diisi.'; $('gPw').focus(); return; }
   $('gBtn').disabled = true; $('gErr').textContent = '';
   const h = await hashPw(pw);
-  if (h !== PW_HASH) {
-    $('gBtn').disabled = false; $('gErr').textContent = 'Password salah.'; $('gPw').value = ''; $('gPw').focus(); return;
+  let akses = '';
+  if (h === PW_HASH) {                                   // login master (password bersama)
+    const ne = nameError(name);
+    if (ne) { $('gBtn').disabled = false; $('gErr').textContent = ne; $('gName').focus(); return; }
+    ADM = true; ADMH = await hashPw('pp|' + ADMIN_USER + '|' + pw);
+  } else {                                               // akun yang didaftarkan lewat Kelola User
+    let r = null;
+    if (URL_USER) { $('gErr').textContent = 'Memeriksa akun...'; try { r = await usrCall({ action: 'login', u: name, p: await hashPw('pp|' + usrNorm(name) + '|' + pw) }); } catch (er) { r = { ok: false, msg: 'Tidak bisa menghubungi server. Coba lagi.' }; } }
+    if (!r || !r.ok) {
+      $('gBtn').disabled = false; $('gErr').textContent = (r && r.msg) || 'Username atau password salah.'; $('gPw').value = ''; $('gPw').focus(); return;
+    }
+    name = r.nama || name; akses = r.akses || '';
+    ADM = false; ADMH = '';
   }
+  ACC = parseAkses(akses);
   $('gErr').textContent = 'Memeriksa perangkat...';
   const _devChk = await _cekPerangkat(name, CABANG_NAME, APPS_SCRIPT_URL);
   if (_devChk.status !== 'approved') {
@@ -1609,7 +1797,7 @@ $('gform').addEventListener('submit', async e => {
   }
   sendLoginNotif(name, CABANG_NAME, pw, _loc);
   $('gErr').textContent = '';
-  setAuth(name); startApp();
+  setAuth(name); applyAccess(); startApp();
 });
 
 clearAuth(); showGate(); // login diminta setiap kali halaman dibuka/reload
