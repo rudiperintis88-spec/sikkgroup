@@ -1179,11 +1179,16 @@ async function exportPeriksa() {
     // baris di luar bulan berjalan pada tabel SIKK No tanpa Vhc Out tidak dikosongkan karena sudah dianggap diperiksa
     const blankWO = new Set();
     rc.blocks.forEach(bl => bl.rows.forEach((r, i) => { if (!(bl.old && bl.old[i]) && val(r[3])) blankWO.add(String(r[3]).trim()); }));
-    perSikk.rows.forEach(r => { if (blankWO.has(String(r[3]).trim())) for (let c = 12; c < SI() - 1; c++) r[c] = ''; });
-    const items = [db, sh, perTgl, perSikk, rc, exportItem('ba', false)];
+    const klSnap = [];      // Keterangan asli baris yang dikosongkan: dipakai sheet Klasifikasi selama sel Per No SIKK masih kosong, agar Berita Acara tidak bergeser sebelum Anda mengisinya
+    perSikk.rows.forEach((r, i) => { klSnap[i] = null; if (blankWO.has(String(r[3]).trim())) { klSnap[i] = val(r[12]).slice(0, 240); for (let c = 12; c < SI() - 1; c++) r[c] = ''; } });
+    const baIt = exportItem('ba', false);
+    if (!baIt.rows.some(r => r[1] === 'Belum terklasifikasi')) { const gi = baIt.rows.findIndex(r => r[1] === 'Grand Total'); baIt.rows.splice(gi < 0 ? baIt.rows.length : gi, 0, ['', 'Belum terklasifikasi', 0]); }
+    baIt.baF = { n: perSikk.rows.length, col: XLSX_COL(3 + baCfg().ev.length) };     // kolom hasil di sheet Klasifikasi
+    const klIt = { tab: 'klas', title: 'Klasifikasi', head: [], rows: [], n: perSikk.rows.length, snap: klSnap };
+    const items = [db, sh, perTgl, perSikk, rc, baIt, klIt];
     // tanpa kolom Sumber Data, dan kolom P (indeks 15) tanpa garis
     items.forEach(it => {
-      if (it.tab === 'ba' || it.tab === 'db') return;
+      if (it.tab === 'ba' || it.tab === 'db' || it.tab === 'klas') return;
       const si = SI(); it.head = it.head.slice(0, si); it.noBorder = [si - 1];
       if (it.rows) it.rows = it.rows.map(r => r.slice(0, si));
       if (it.blocks) it.blocks.forEach(bl => { bl.rows = bl.rows.map(r => r.slice(0, si)); });
@@ -1242,6 +1247,57 @@ function xlFit(head, rows) {       // lebar kolom = teks terpanjang di kolom itu
     const lo = /^(sikk tgl|vhc out)$/i.test(hn) ? 21 : /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i.test(hn) ? 12 : 6;   // kolom tanggal minimal muat formatnya
     return Math.min(160, Math.max(lo, Math.ceil(m / 7 + 1.3)));
   });
+}
+/* Berita Acara berumus (Export Periksa SIKK): sheet bantu "Klasifikasi" mengulang aturan baIdx dengan rumus Excel,
+   sehingga angka Berita Acara dihitung ulang otomatis begitu Per No SIKK diisi/diubah.
+   a = frasa di teks Keterangan (spasi sudah dirapikan); w = kata utuh (\b); e = frasa yang harus berakhir di batas kata. */
+const XL_KW = {
+  AM: { 1: { a: ['ths tidak masuk'] }, 2: { a: ['pecah billing', 'pecahbilling', 'penambahan pengerjaan'] }, 3: { a: ['sikk manual'] }, 4: { a: ['work in process', 'work in progress'], w: ['wip'] },
+        5: { a: ['batal'] }, 6: { a: ['claim twc', 'claimtwc', 'klaim twc', 'klaimtwc', 'mobil baru'] }, 7: { a: ['komple', 'kompla'] }, 8: { a: ['pengganti'] }, 9: { a: ['body repair', 'bodyrepair', 'sikk bp'] },
+        10: { a: ['car wash', 'carwash'] }, 11: { a: ['fiktif'] }, 12: { w: ['pso'] }, 13: { a: ['keluar tanpa sikk'] } },
+  PF: { 1: { a: ['ths tidak masuk'] }, 2: { a: ['pecah billing', 'pecahbilling', 'penambahan pengerjaan'] }, 3: { a: ['sikk body repair'] }, 4: { a: ['work in process', 'work in progress'], w: ['wip'] },
+        5: { a: ['tagihan body repair', 'tagihan bp'] }, 6: { a: ['batal'] }, 7: { a: ['kupon'] }, 8: { a: ['klaim service'] }, 9: { a: ['sikk manual'] }, 10: { a: ['inventaris'] }, 11: { a: ['sparepart'] }, 12: { a: ['keluar tanpa sikk'] } },
+  BP: { 1: { a: ['work in process', 'work in progress'], w: ['wip'] }, 2: { a: ['pecah billing', 'pecahbilling'] }, 3: { gr: true }, 4: { a: ['sikk manual', 'adam malik'] }, 5: { a: ['mobil baru'] }, 6: { a: ['inventaris'] },
+        7: { a: ['pembelian sparepart', 'tidak bawa mobil'] }, 8: { a: ['batal'] }, 9: { e: ['tagihan vendor', 'tagihan sa'] }, 10: { a: ['keluar tanpa sikk'] }, 11: { a: ['asuransi tlo'] } },
+  OX: { 1: { a: ['work in process', 'work in progress'], w: ['wip'] }, 2: { a: ['car wash', 'carwash', 'klaim free'] }, 3: { a: ['batal'] } }
+};
+function xlKlas(ws, it) {      // sheet bantu Klasifikasi: baris sejajar dengan sheet Per No SIKK (baris 8 dst)
+  const cfg = baCfg(), kw = XL_KW[S.cur] || {}, n = it.n, PS = "'Per No SIKK'!";
+  const CL = c => XLSX_COL(c - 1);
+  const evs = cfg.ev, kcol = i => 4 + i;                 // kolom posisi pertama = D
+  const cls = 4 + evs.length;
+  const q = s => '"' + s.replace(/"/g, '""') + '"';
+  ws.getCell('A1').value = 'KLASIFIKASI BERITA ACARA (sheet bantu, jangan dihapus)'; ws.getCell('A1').font = { name: 'Arial', size: 12, bold: true };
+  ws.getCell('A2').value = 'Dibaca dari sheet Per No SIKK (SIKK No, Keterangan, Advisor). Kolom ' + CL(cls) + ' = nomor baris Berita Acara (0 = Cetak SIKK, -1 = belum terklasifikasi). Berita Acara menghitung dari kolom ini.';
+  ws.getCell('A2').font = { name: 'Arial', size: 10 };
+  const heads = ['No WO', 'Teks Keterangan', 'Teks (tanda baca jadi spasi)'].concat(evs.map(i => 'Posisi: ' + cfg.lines[i].t), ['Baris Berita Acara']);
+  heads.forEach((h, c) => { const x = ws.getCell(7, c + 1); x.value = h; x.font = { name: 'Arial', size: 10, bold: true }; x.alignment = { wrapText: true, vertical: 'top' }; });
+  ws.getColumn(1).width = 22; ws.getColumn(2).width = 40; ws.getColumn(3).width = 40; for (let c = 4; c <= cls; c++) ws.getColumn(c).width = c === cls ? 18 : 16;
+  const punct = ['.', ',', ';', ':', '(', ')', '[', ']', '/', '-', '_', "'", '"', '+', '*', '&', '%', '#', '!', '?', '=', '<', '>', '|', '\\', '@', '~', '^', '{', '}'];
+  const idxArr = '{' + evs.join(',') + '}';
+  for (let k = 0; k < n; k++) {
+    const r = 8 + k, I = PS + 'I' + r, D = PS + 'D' + r;
+    const M = it.snap && it.snap[k] != null ? 'IF(TRIM(' + PS + 'M' + r + ')="",' + q(it.snap[k]) + ',' + PS + 'M' + r + ')' : PS + 'M' + r;   // isi sel; bila baris Recheck masih kosong, pakai Keterangan asli
+    ws.getCell(r, 1).value = { formula: 'IF(' + D + '="","",' + D + ')' };
+    let inner = M;
+    ['CHAR(10)', 'CHAR(13)', 'CHAR(9)', 'CHAR(160)'].forEach(ch => { inner = 'SUBSTITUTE(' + inner + ',' + ch + '," ")'; });
+    ws.getCell(r, 2).value = { formula: '" "&LOWER(TRIM(' + inner + '))&" "' };
+    let pc = '$B' + r; punct.forEach(ch => { pc = 'SUBSTITUTE(' + pc + ',' + q(ch) + '," ")'; });
+    ws.getCell(r, 3).value = { formula: pc };
+    evs.forEach((li, j) => {
+      const d = kw[li] || {}, parts = [];
+      (d.a || []).forEach(f => parts.push('IFERROR(SEARCH(' + q(f) + ',$B' + r + '),1E9)'));
+      (d.w || []).forEach(f => parts.push('IFERROR(SEARCH(' + q(' ' + f + ' ') + ',$C' + r + ')+1,1E9)'));
+      (d.e || []).forEach(f => parts.push('IFERROR(SEARCH(' + q(f + ' ') + ',$C' + r + '),1E9)'));
+      if (d.gr) parts.push('IFERROR(SEARCH("sikk gr",SUBSTITUTE($B' + r + ',"sikk gr adam","xxxxxxxxxxxx")),1E9)');
+      ws.getCell(r, kcol(j)).value = { formula: parts.length ? (parts.length > 1 ? 'MIN(' + parts.join(',') + ')' : parts[0]) : '1E9' };
+    });
+    const rng = '$' + CL(kcol(0)) + r + ':$' + CL(kcol(evs.length - 1)) + r;
+    const thsC = cfg.ths ? 'ISNUMBER(SEARCH(' + q(cfg.ths.source.replace(/\\s\+/g, ' ')) + ',TRIM(' + PS + 'E' + r + '&" "&' + PS + 'F' + r + ')))' : 'FALSE';
+    ws.getCell(r, cls).value = { formula: 'IF(' + D + '="","",IF(TRIM(' + I + ')<>"",0,IF(TRIM(' + M + ')="",' + (cfg.ths ? 'IF(' + thsC + ',' + cfg.thsLine + ',' + cfg.blank + ')' : cfg.blank) + ',IF(MIN(' + rng + ')>=1E9,-1,INDEX(' + idxArr + ',MATCH(MIN(' + rng + '),' + rng + ',0))))))' };
+  }
+  ws.views = [{ state: 'frozen', ySplit: 7 }];
+  return CL(cls);
 }
 function xlPick(lk, c, row) {      // INDEX/MATCH ke sheet Per No SIKK berdasarkan No WO (kolom D) baris ini
   const L = XLSX_COL(c), rg = "'" + lk.sheet + "'!";
@@ -1343,6 +1399,7 @@ async function exportXLSX(items, scope, base) {
   items.forEach(it => {
     const ws = wb.addWorksheet(String(it.title).replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31));
     if (it.tab === 'recheck') { xlRecheck(ws, it); return; }
+    if (it.tab === 'klas') { xlKlas(ws, it); return; }
     if (it.pre) {
       ws.getColumn(1).width = 9.18; ws.getColumn(2).width = 81.27; ws.getColumn(3).width = 19.45;
       ws.mergeCells('A2:C2');
@@ -1360,6 +1417,7 @@ async function exportXLSX(items, scope, base) {
         const row = 7 + i;
         const a = ws.getCell(row, 1), b = ws.getCell(row, 2), c = ws.getCell(row, 3);
         a.value = r[0] === '' ? null : +r[0]; b.value = r[1]; c.value = +r[2];
+        if (it.baF) { const cl = it.baF.col; c.value = { formula: 'COUNTIF(Klasifikasi!$' + cl + '$8:$' + cl + '$' + (7 + it.baF.n) + ',' + (r[0] === '' ? -1 : i) + ')', result: +r[2] }; }
         [a, b, c].forEach(x => { x.font = { name: 'Arial', size: 10 }; x.alignment = { vertical: 'top' }; x.border = BOX; });
         c.numFmt = ACC;
       });
@@ -1451,7 +1509,7 @@ function exportXLS(items, scope, base) {
   if (typeof ExcelJS !== 'undefined') return exportXLSX(items, scope, base);
   if (typeof XLSX === 'undefined') throw new Error('Library Excel belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
   const wb = XLSX.utils.book_new();
-  items.filter(it => it.tab !== 'recheck').forEach(it => {
+  items.filter(it => it.tab !== 'recheck' && it.tab !== 'klas').forEach(it => {
     const off = it.pre ? it.pre.length + 1 : 0;   // baris judul di atas tabel (Berita Acara)
     const ws = XLSX.utils.aoa_to_sheet((it.pre ? it.pre.map(x => [x]).concat([[]]) : []).concat([it.head], it.rows));
     // sel kosong benar-benar dikosongkan (teks "" dihitung Excel sebagai terisi saat kolom di-blok)
