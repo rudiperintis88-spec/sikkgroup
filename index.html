@@ -930,7 +930,7 @@ const BA_CFG = {
   ], ev: [1, 2, 3, 9, 4, 5, 6, 7, 8, 10, 11, 12] },
   BP: { title: 'BP Flamboyan', blank: -1, lines: [
     { t: 'Cetak SIKK' },
-    { t: 'Unit PKB/WO WIP (Work In Progress/ gantung belum billing)', r: WIPRE },
+    { t: 'Unit PKB/WO WIP (Work In Progress/ gantung belum billing)', r: /work\s+in\s+progress|\bwip\b/ },   // Body Repair: tulisan "Work In Process" tidak dihitung WIP
     { t: 'Unit yang memiliki PKB/WO lebih dari 1 (pecah billing)', r: /pecah\s*billing/ },
     { t: 'Unit PKB/WO (mobil keluar dengan SIKK GR)', r: /sikk\s+gr(?!\s+adam)/ },
     { t: 'Unit PKB/WO (SIKK Manual) & Adam Malik', r: /sikk\s+manual|adam\s+malik/ },
@@ -1141,7 +1141,7 @@ function recheckItem() {         // SIKK No terisi tapi Vhc Out kosong, dan Unit
   const t1 = sorted(d.out.filter(r => val(r[8]) && !val(r[9]) && !val(r[10])), (a, c) => cmpT(tm(a[7]), tm(c[7])) || cmpS(a[8], c[8]));      // urut SIKK Tgl lalu SIKK No
   const cfgB = baCfg();
   // Work In Process = baris WIP di Berita Acara, ditambah baris tanpa Keterangan dan tanpa SIKK No yang di Berita Acara tidak masuk baris Work In Process (Body Repair: Belum terklasifikasi)
-  const isWip = r => { const i = baIdx(r); return i === wip || (i === cfgB.blank && !val(r[12]) && !val(r[8])); };
+  const isWip = r => { const i = baIdx(r); return i === wip || (i === cfgB.blank && !val(r[12]) && !val(r[8])) || (i === -1 && !val(r[8]) && WIPRE.test(norm(r[12]))); };
   const t2 = sorted(wip < 0 ? [] : d.out.filter(isWip), (a, c) => cmpS(a[5], c[5]) || cmpT(tm(a[1]), tm(c[1])) || cmpS(a[3], c[3]));   // urut Nama Advisor lalu TglWO
   // bulan berjalan = bulan TglWO paling baru di seluruh data; khusus tabel SIKK No tanpa Vhc Out, TglWO di luar bulan itu dianggap sudah diperiksa
   let cur = null; const all = S.data[S.cur] && S.data[S.cur].out;
@@ -1257,7 +1257,7 @@ const XL_KW = {
         10: { a: ['car wash', 'carwash'] }, 11: { a: ['fiktif'] }, 12: { w: ['pso'] }, 13: { a: ['keluar tanpa sikk'] } },
   PF: { 1: { a: ['ths tidak masuk'] }, 2: { a: ['pecah billing', 'pecahbilling', 'penambahan pengerjaan'] }, 3: { a: ['sikk body repair'] }, 4: { a: ['work in process', 'work in progress'], w: ['wip'] },
         5: { a: ['tagihan body repair', 'tagihan bp'] }, 6: { a: ['batal'] }, 7: { a: ['kupon'] }, 8: { a: ['klaim service'] }, 9: { a: ['sikk manual'] }, 10: { a: ['inventaris'] }, 11: { a: ['sparepart'] }, 12: { a: ['keluar tanpa sikk'] } },
-  BP: { 1: { a: ['work in process', 'work in progress'], w: ['wip'] }, 2: { a: ['pecah billing', 'pecahbilling'] }, 3: { gr: true }, 4: { a: ['sikk manual', 'adam malik'] }, 5: { a: ['mobil baru'] }, 6: { a: ['inventaris'] },
+  BP: { 1: { a: ['work in progress'], w: ['wip'] }, 2: { a: ['pecah billing', 'pecahbilling'] }, 3: { gr: true }, 4: { a: ['sikk manual', 'adam malik'] }, 5: { a: ['mobil baru'] }, 6: { a: ['inventaris'] },
         7: { a: ['pembelian sparepart', 'tidak bawa mobil'] }, 8: { a: ['batal'] }, 9: { e: ['tagihan vendor', 'tagihan sa'] }, 10: { a: ['keluar tanpa sikk'] }, 11: { a: ['asuransi tlo'] } },
   OX: { 1: { a: ['work in process', 'work in progress'], w: ['wip'] }, 2: { a: ['car wash', 'carwash', 'klaim free'] }, 3: { a: ['batal'] } }
 };
