@@ -1140,8 +1140,12 @@ function recheckItem() {         // SIKK No terisi tapi Vhc Out kosong, dan Unit
   const sorted = (rows, cmp) => rows.map((r, i) => ({ r, i })).sort((a, c) => cmp(a.r, c.r) || a.i - c.i).map(x => x.r);
   const t1 = sorted(d.out.filter(r => val(r[8]) && !val(r[9]) && !val(r[10])), (a, c) => cmpT(tm(a[7]), tm(c[7])) || cmpS(a[8], c[8]));      // urut SIKK Tgl lalu SIKK No
   const t2 = sorted(wip < 0 ? [] : d.out.filter(r => baIdx(r) === wip), (a, c) => cmpS(a[5], c[5]) || cmpT(tm(a[1]), tm(c[1])) || cmpS(a[3], c[3]));   // urut Nama Advisor lalu TglWO
+  // bulan berjalan = bulan TglWO paling baru di seluruh data; khusus tabel SIKK No tanpa Vhc Out, TglWO di luar bulan itu dianggap sudah diperiksa
+  let cur = null; const all = S.data[S.cur] && S.data[S.cur].out;
+  if (all) for (const r of all) { const q = parseTgl(r[1]); if (q) { const k = q.y * 12 + q.m; if (cur === null || k > cur) cur = k; } }
+  const oldOf = rows => rows.map(r => { const q = parseTgl(r[1]); return !!q && cur !== null && q.y * 12 + q.m !== cur; });
   return { tab: 'recheck', title: 'Recheck', head, blocks: [
-    { label: 'SIKK No tanpa Vhc Out', rows: t1.map(fmt) },   // Vhc Out diutamakan; bila kosong, Satpam terisi juga dianggap sudah keluar
+    { label: 'SIKK No tanpa Vhc Out', rows: t1.map(fmt), old: oldOf(t1) },   // Vhc Out diutamakan; bila kosong, Satpam terisi juga dianggap sudah keluar
     { label: 'Unit PKB/WO Work In Process', rows: t2.map(fmt) }
   ] };
 }
@@ -1290,8 +1294,12 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
         }
         if (v === null && !hasHead[c]) continue;
         const x = ws.getCell(r, c + 1);
-        if (isEdit(c)) {      // kosong sampai isinya diubah di Per No SIKK, lalu menampilkan isi barunya
-          x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(' + chg(c) + ',' + xlPick(it.lookup, sc(c), r) + ',""),""))', result: '' };
+        const old = !!(bl.old && bl.old[ri]);
+        if (isEdit(c) && old) {      // di luar bulan berjalan: ikut keterangan sebelumnya (isi apa adanya)
+          if (v !== null) x.value = v;
+        } else if (isEdit(c)) {      // menampilkan isi saat export; bila diubah di Per No SIKK, berganti ke isi barunya
+          const SL = litOf(row[c]).lit;      // isi saat export tetap tampil; berganti ke isi baru bila Per No SIKK diubah
+          x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(' + chg(c) + ',' + xlPick(it.lookup, sc(c), r) + ',' + SL + '),' + SL + '))', result: v === null ? '' : (v instanceof Date ? v.getTime() / 86400000 + 25569 : v) };
         } else if (it.lookup && it.lookup.cols.includes(sc(c))) {      // Kolom P (catatan): selalu tampil, mengikuti Per No SIKK
           const pk = xlPick(it.lookup, sc(c), r);
           x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(' + pk + '="","",' + pk + '),""))', result: v === null ? '' : (v instanceof Date ? v.getTime() / 86400000 + 25569 : v) };
@@ -1304,7 +1312,8 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
       if (it.lookup) {      // tanda: Keterangan di Per No SIKK sudah terisi dan berbeda dari isi saat diexport = sudah diperiksa
         const x = ws.getCell(r, stIdx + 1);
         const conds = []; for (let c = 0; c < nc; c++) if (isEdit(c)) conds.push(chg(c));
-        x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(OR(' + conds.join(',') + '),"Sudah diperiksa",""),""))', result: '' };
+        if (bl.old && bl.old[ri]) x.value = 'Sudah diperiksa';      // di luar bulan berjalan: otomatis dianggap sudah diperiksa
+        else x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(OR(' + conds.join(',') + '),"Sudah diperiksa",""),""))', result: '' };
         x.font = F10B; x.alignment = TOP;
       }
     });
