@@ -1288,7 +1288,8 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
         if (q) return { num: true, lit: String(Date.UTC(q.y, q.m - 1, q.d, q.hh || 0, q.hh != null ? q.mi : 0, q.hh != null ? (q.ss || 0) : 0) / 86400000 + 25569) };
         return { num: false, lit: '"' + t.replace(/"/g, '""') + '"' };
       };
-      const chg = c => { const pk = xlPick(it.lookup, sc(c), r), L = litOf(row[c]); return L.num ? 'AND(' + pk + '<>"",' + pk + '<>' + L.lit + ')' : 'AND(TRIM(' + pk + ')<>"",TRIM(' + pk + ')<>' + L.lit + ')'; };
+      // sel di Per No SIKK untuk baris Recheck dikosongkan saat export, jadi terisi apa pun (termasuk teks yang sama dengan isi lama) = sudah diperiksa
+      const chg = c => { const pk = xlPick(it.lookup, sc(c), r), L = litOf(row[c]); return L.num ? '(' + pk + '<>"")' : '(TRIM(' + pk + ')<>"")'; };
       for (let c = 0; c < nc; c++) {
         if (c === stIdx) continue;                          // diisi rumus Status Periksa di bawah
         let v = row[c];
