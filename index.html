@@ -1144,14 +1144,15 @@ function exportPDF(items, scope, base) {
 /* Export Excel yang memuat Berita Acara: ditulis dengan ExcelJS supaya tampilannya sama dengan sheet "Hasil" di Excel
    (Times New Roman judul, header abu-abu, Arial 10 isi, garis tipis, Grand Total digabung A:B dengan rumus SUM). */
 function XLSX_COL(c) { let n = c + 1, s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
-function xlFit(head, rows) {       // lebar kolom = teks terpanjang di kolom itu (judul maupun isi), supaya tidak terpotong
-  const wlen = (t, k) => { let n = 0; for (const ch of String(t)) n += /[A-Z]/.test(ch) ? 1.4 : ch === ' ' ? 0.75 : 1.12; return n * k; };   // huruf besar lebih lebar daripada huruf kecil
+const ARIAL_W = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];   // lebar huruf Arial (per 1000 em) untuk karakter ASCII 32..126
+function xlFit(head, rows) {       // lebar kolom = teks terpanjang di kolom itu (judul maupun isi), tanpa kelebihan
+  const px = (t, k) => { let n = 0; for (const ch of String(t)) { const c = ch.charCodeAt(0); n += (c >= 32 && c <= 126 ? ARIAL_W[c - 32] : 640) / 1000 * 13.33; } return n * k; };   // piksel pada Arial 10
   return head.map((h, c) => {
-    let m = wlen(h == null ? '' : h, 1.2);
-    for (const r of rows) { const v = r[c]; if (v == null || v === '') continue; const l = wlen(v, 1); if (l > m) m = l; }
+    let m = px(h == null ? '' : h, 1.1);                      // judul tebal sedikit lebih lebar
+    for (const r of rows) { const v = r[c]; if (v == null || v === '') continue; const l = px(v, 1); if (l > m) m = l; }
     const hn = String(h == null ? '' : h).trim();
-    const lo = /^(sikk tgl|vhc out)$/i.test(hn) ? 22 : /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i.test(hn) ? 14 : 8;   // kolom tanggal minimal muat formatnya
-    return Math.min(160, Math.max(lo, Math.ceil(m + 3)));
+    const lo = /^(sikk tgl|vhc out)$/i.test(hn) ? 21 : /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i.test(hn) ? 12 : 6;   // kolom tanggal minimal muat formatnya
+    return Math.min(160, Math.max(lo, Math.ceil(m / 7 + 1.3)));
   });
 }
 function xlPick(lk, c, row) {      // INDEX/MATCH ke sheet Per No SIKK berdasarkan No WO (kolom D) baris ini
@@ -1193,7 +1194,15 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
     });
     bl.rows.forEach((row, ri) => {
       r++;
-      const snap = String(row[12] == null ? '' : row[12]).trim();
+      // Keterangan, Fisik SIKK, Tgl Keluar Mobil (dan Tgl Pelunasan bila ada) dikosongkan di Recheck; baru terisi bila diubah di sheet Per No SIKK
+      const noteSrc = it.lookup ? Math.max(...it.lookup.cols) : -1;
+      const isEdit = c => it.lookup && c !== stIdx && it.lookup.cols.includes(sc(c)) && sc(c) !== noteSrc;
+      const litOf = raw => {
+        const t = String(raw == null ? '' : raw).trim(), q = typeof raw === 'string' ? parseTgl(t) : null;
+        if (q) return { num: true, lit: String(Date.UTC(q.y, q.m - 1, q.d, q.hh || 0, q.hh != null ? q.mi : 0, q.hh != null ? (q.ss || 0) : 0) / 86400000 + 25569) };
+        return { num: false, lit: '"' + t.replace(/"/g, '""') + '"' };
+      };
+      const chg = c => { const pk = xlPick(it.lookup, sc(c), r), L = litOf(row[c]); return L.num ? 'AND(' + pk + '<>"",' + pk + '<>' + L.lit + ')' : 'AND(TRIM(' + pk + ')<>"",TRIM(' + pk + ')<>' + L.lit + ')'; };
       for (let c = 0; c < nc; c++) {
         if (c === stIdx) continue;                          // diisi rumus Status Periksa di bawah
         let v = row[c];
@@ -1205,7 +1214,9 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
         }
         if (v === null && !hasHead[c]) continue;
         const x = ws.getCell(r, c + 1);
-        if (it.lookup && it.lookup.cols.includes(sc(c))) {      // Keterangan dst. ikut berubah bila diedit di Per No SIKK
+        if (isEdit(c)) {      // kosong sampai isinya diubah di Per No SIKK, lalu menampilkan isi barunya
+          x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(' + chg(c) + ',' + xlPick(it.lookup, sc(c), r) + ',""),""))', result: '' };
+        } else if (it.lookup && it.lookup.cols.includes(sc(c))) {      // Kolom P (catatan): selalu tampil, mengikuti Per No SIKK
           const pk = xlPick(it.lookup, sc(c), r);
           x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(' + pk + '="","",' + pk + '),""))', result: v === null ? '' : (v instanceof Date ? v.getTime() / 86400000 + 25569 : v) };
         } else if (v !== null) x.value = v;
@@ -1215,9 +1226,9 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
         else if (v instanceof Date) x.numFmt = (v.getUTCHours() || v.getUTCMinutes() || v.getUTCSeconds()) ? 'dd/mm/yyyy  hh:mm:ss' : 'dd/mm/yyyy';
       }
       if (it.lookup) {      // tanda: Keterangan di Per No SIKK sudah terisi dan berbeda dari isi saat diexport = sudah diperiksa
-        const pk = xlPick(it.lookup, 12, r), lit = '"' + snap.replace(/"/g, '""') + '"';
         const x = ws.getCell(r, stIdx + 1);
-        x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(AND(TRIM(' + pk + ')<>"",TRIM(' + pk + ')<>' + lit + '),"Sudah diperiksa",""),""))', result: '' };
+        const conds = []; for (let c = 0; c < nc; c++) if (isEdit(c)) conds.push(chg(c));
+        x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(OR(' + conds.join(',') + '),"Sudah diperiksa",""),""))', result: '' };
         x.font = F10B; x.alignment = TOP;
       }
     });
