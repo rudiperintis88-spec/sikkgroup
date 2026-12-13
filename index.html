@@ -1145,12 +1145,13 @@ function exportPDF(items, scope, base) {
    (Times New Roman judul, header abu-abu, Arial 10 isi, garis tipis, Grand Total digabung A:B dengan rumus SUM). */
 function XLSX_COL(c) { let n = c + 1, s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 function xlFit(head, rows) {       // lebar kolom = teks terpanjang di kolom itu (judul maupun isi), supaya tidak terpotong
+  const wlen = (t, k) => { let n = 0; for (const ch of String(t)) n += /[A-Z]/.test(ch) ? 1.4 : ch === ' ' ? 0.75 : 1.12; return n * k; };   // huruf besar lebih lebar daripada huruf kecil
   return head.map((h, c) => {
-    let m = String(h == null ? '' : h).length * 1.15;
-    for (const r of rows) { const v = r[c]; if (v == null || v === '') continue; const l = String(v).length; if (l > m) m = l; }
+    let m = wlen(h == null ? '' : h, 1.2);
+    for (const r of rows) { const v = r[c]; if (v == null || v === '') continue; const l = wlen(v, 1); if (l > m) m = l; }
     const hn = String(h == null ? '' : h).trim();
-    const lo = /^(sikk tgl|vhc out)$/i.test(hn) ? 22 : /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i.test(hn) ? 13 : 8;   // kolom tanggal minimal muat formatnya
-    return Math.min(150, Math.max(lo, Math.ceil(m * 1.12 + 2)));
+    const lo = /^(sikk tgl|vhc out)$/i.test(hn) ? 22 : /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i.test(hn) ? 14 : 8;   // kolom tanggal minimal muat formatnya
+    return Math.min(160, Math.max(lo, Math.ceil(m + 3)));
   });
 }
 function xlPick(lk, c, row) {      // INDEX/MATCH ke sheet Per No SIKK berdasarkan No WO (kolom D) baris ini
