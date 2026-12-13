@@ -1294,7 +1294,7 @@ function xlKlas(ws, it) {      // sheet bantu Klasifikasi: baris sejajar dengan 
     });
     const rng = '$' + CL(kcol(0)) + r + ':$' + CL(kcol(evs.length - 1)) + r;
     const thsC = cfg.ths ? 'ISNUMBER(SEARCH(' + q(cfg.ths.source.replace(/\\s\+/g, ' ')) + ',TRIM(' + PS + 'E' + r + '&" "&' + PS + 'F' + r + ')))' : 'FALSE';
-    ws.getCell(r, cls).value = { formula: 'IF(' + D + '="","",IF(TRIM(' + I + ')<>"",0,IF(TRIM(' + M + ')="",' + (cfg.ths ? 'IF(' + thsC + ',' + cfg.thsLine + ',' + cfg.blank + ')' : cfg.blank) + ',IF(MIN(' + rng + ')>=1E9,-1,INDEX(' + idxArr + ',MATCH(MIN(' + rng + '),' + rng + ',0))))))' };
+    ws.getCell(r, cls).value = { formula: 'IF(' + D + '="","",IF(TRIM(' + I + ')<>"",0,IF(TRIM(' + M + ')="",' + (cfg.ths ? 'IF(' + thsC + ',' + cfg.thsLine + ',-1)' : '-1') + ',IF(MIN(' + rng + ')>=1E9,-1,INDEX(' + idxArr + ',MATCH(MIN(' + rng + '),' + rng + ',0))))))' };
   }
   ws.views = [{ state: 'frozen', ySplit: 7 }];
   return CL(cls);
