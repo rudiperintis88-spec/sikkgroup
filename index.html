@@ -296,6 +296,7 @@ const sheetUrl = n => 'https://docs.google.com/spreadsheets/d/' + FILE_ID +
 const $ = id => document.getElementById(id);
 const norm = s => String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
 const val = s => String(s == null ? '' : s).trim();
+function SI() { const d = S.data && S.data[S.cur]; return d && d.head ? d.head.length - 1 : 16; }   // posisi kolom Sumber (terakhir); kolom P = satu sebelumnya
 const fnum = n => Number(n).toLocaleString('id-ID');
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const pad = n => String(n).padStart(2, '0');
@@ -428,7 +429,9 @@ function build(d, br, sb, am, sa) {
     keluar: need(colStarts(sbH, 'Tgl Keluar'), 'Tgl Keluar', br.sb),
     namaAdv: colIdx(sbH, 'Nama Advisor')
   };
-  T.p = T.keluar + 1;   // kolom P (tanpa judul) = kolom setelah Tgl Keluar
+  // kolom P (tanpa judul) = kolom setelah Tgl Keluar; bila kolom itu sudah dipakai judul Tgl Pelunasan (Otoxpert), kolom P bergeser ke kolom sesudahnya
+  T.pel = /pelunasan/i.test(val(sbH[T.keluar + 1])) ? T.keluar + 1 : -1;
+  T.p = T.pel >= 0 ? T.keluar + 2 : T.keluar + 1;
 
   const sikk1 = new Map(), sikk2 = new Map(), wo1 = new Map(), wo2 = new Map();
   for (let i = 1; i < sb.length; i++) {
@@ -459,10 +462,10 @@ function build(d, br, sb, am, sa) {
     op: need(colIdx(amH, 'Operator'), 'Operator', br.am)
   };
 
-  const pHead = val(sbH[T.p]) || 'Kolom P';
+  const pHead = val(sbH[T.p]) || (T.pel >= 0 ? 'Kolom Q' : 'Kolom P');   // Otoxpert: catatan ada di kolom Q
   const head = ['No', 'TglWO', 'NoPolisi', 'No WO', 'Advisor', 'Nama Advisor', 'Nama',
     'SIKK Tgl', 'SIKK No', 'Vhc Out', 'Satpam', 'Operator',
-    val(sbH[T.ket]), val(sbH[T.fisik]), val(sbH[T.keluar]), pHead, 'Sumber'];
+    val(sbH[T.ket]), val(sbH[T.fisik]), val(sbH[T.keluar])].concat(T.pel >= 0 ? [val(sbH[T.pel])] : [], [pHead, 'Sumber']);
 
   const out = [], dbSat = [];   // dbSat: Satpam asli sheet AM untuk tab Database
   const stat = { total: 0, sikk: 0, wo: 0, none: 0, advMiss: 0, pFill: 0, years: {}, yd: {}, latest: null };
@@ -491,14 +494,12 @@ function build(d, br, sb, am, sa) {
       A.no >= 0 ? val(r[A.no]) : String(out.length + 1),
       val(r[A.tglWO]), fmtPol(r[A.pol]), wn, adv, advName, val(r[A.nama]),
       val(r[A.sikkTgl]), sn, val(r[A.out]), val(r[A.sat]) || (m && T.satSb >= 0 ? val(m[T.satSb]) : ''), val(r[A.op]),
-      ket, (m ? val(m[T.fisik]) : '') || (ket ? '-' : ''), (m ? fmtTglD(val(m[T.keluar])) : '') || (parseTgl(r[A.out]) ? fmtTglD(r[A.out]) : '') || (ket ? '-' : ''), m ? fmtTgl(val(m[T.p])) : '',
-      src
-    ];
+      ket, (m ? val(m[T.fisik]) : '') || (ket ? '-' : ''), (m ? fmtTglD(val(m[T.keluar])) : '') || (parseTgl(r[A.out]) ? fmtTglD(r[A.out]) : '') || (ket ? '-' : '')].concat(T.pel >= 0 ? [m ? fmtTgl(val(m[T.pel])) : ''] : [], [m ? fmtTgl(val(m[T.p])) : '', src]);
     out.push(row); dbSat.push(val(r[A.sat]));
     stat.total++;
     if (src === 'SIKK') stat.sikk++; else if (src === 'WO') stat.wo++; else stat.none++;
     if (!advName) stat.advMiss++;
-    if (row[15]) stat.pFill++;
+    if (row[row.length - 2]) stat.pFill++;
     const dt = dmy(r[A.tglWO]);
     if (dt) { stat.years[dt.y] = (stat.years[dt.y] || 0) + 1; const q = stat.yd[dt.y] || (stat.yd[dt.y] = { sikk: 0, wo: 0, none: 0 }); if (src === 'SIKK') q.sikk++; else if (src === 'WO') q.wo++; else q.none++; }
     const ds = dmy(r[A.sikkTgl]) || dt;
@@ -513,7 +514,7 @@ function build(d, br, sb, am, sa) {
   d.nosikk = out.filter(r => !r[8]);     // belum ada No SIKK
   d.noket = out.filter(r => !r[12]);     // belum ada Keterangan
   d.both = out.filter(r => !r[8] && !r[12]);   // belum ada No SIKK dan belum ada Keterangan
-  const fx = [T.keluar, T.p].filter(i => i >= 0);   // Data Sebelumnya apa adanya, hanya kolom Tgl Keluar & kolom P dirapikan ke DD/MM/YYYY
+  const fx = [T.keluar, T.pel, T.p].filter(i => i >= 0);   // Data Sebelumnya apa adanya, hanya kolom Tgl Keluar & kolom P dirapikan ke DD/MM/YYYY
   sb = sb.map((r, i) => { if (!i) return r; const c = r.slice(); fx.forEach(k => { if (c[k] != null) c[k] = k === T.keluar ? fmtTglD(c[k]) : fmtTgl(c[k]); }); return c; });
   d.sb = sb; d.am = am; d.sa = sa; d.out = out; d.head = head; d.stat = stat; d.info = info;
 }
@@ -547,13 +548,14 @@ function inPeriod(tgl) {
   return true;
 }
 function statOf(rows) {
+  const si = SI();
   const s = { total: 0, sikk: 0, wo: 0, none: 0, advMiss: 0, pFill: 0, years: {}, yd: {}, latest: null };
   for (const r of rows) {
     s.total++;
-    if (r[16] === 'SIKK') s.sikk++; else if (r[16] === 'WO') s.wo++; else s.none++;
+    if (r[si] === 'SIKK') s.sikk++; else if (r[si] === 'WO') s.wo++; else s.none++;
     if (!r[5]) s.advMiss++;
-    if (r[15]) s.pFill++;
-    const dt = dmy(r[1]); if (dt) { s.years[dt.y] = (s.years[dt.y] || 0) + 1; const q = s.yd[dt.y] || (s.yd[dt.y] = { sikk: 0, wo: 0, none: 0 }); if (r[16] === 'SIKK') q.sikk++; else if (r[16] === 'WO') q.wo++; else q.none++; }
+    if (r[si - 1]) s.pFill++;
+    const dt = dmy(r[1]); if (dt) { s.years[dt.y] = (s.years[dt.y] || 0) + 1; const q = s.yd[dt.y] || (s.yd[dt.y] = { sikk: 0, wo: 0, none: 0 }); if (r[si] === 'SIKK') q.sikk++; else if (r[si] === 'WO') q.wo++; else q.none++; }
     const ds = dmy(r[7]) || dt;
     if (ds) { const t = Date.UTC(ds.y, ds.m - 1, ds.d); if (!s.latest || t > s.latest.t) s.latest = { t, d: ds.d, m: ds.m, y: ds.y }; }
   }
@@ -595,9 +597,9 @@ function filteredRaw() {
   if (OUTLIKE.includes(S.tab)) {
     const fs = $('fSrc').value, fa = $('fAdv').value, fp = $('fP').value;
     if (fs || fa || fp) rows = rows.filter(r => {
-      if (fs && r[16] !== fs) return false;
+      if (fs && r[SI()] !== fs) return false;
       if (fa === 'MISS' && r[5]) return false;
-      if (fp === 'FILLED' && !r[15]) return false;
+      if (fp === 'FILLED' && !r[SI() - 1]) return false;
       return true;
     });
   }
@@ -640,7 +642,7 @@ function widthsFor(tab) {
       const s = r[c] == null ? '' : String(r[c]);
       if (s.length >= mx - 2 && s.length > 0) { cell = Math.max(cell, meas(s)); if (++seen >= 12) break; }
     }
-    if (base === 'out' && c === 16) cell = Math.max(cell, 96);          // label Sumber (tag)
+    if (base === 'out' && c === SI()) cell = Math.max(cell, 96);          // label Sumber (tag)
     const head = meas(h, true) + 24;                                    // judul + panah urut
     return Math.min(420, Math.max(64, Math.ceil(Math.max(cell, head)) + 32));
   });
@@ -783,7 +785,7 @@ function render() {
     const so = S.sort[S.tab];
     let h = '<thead><tr>' + v.head.map((t, i) => {
       const on = so && so.c === i;
-      return '<th data-c="' + i + '" class="sortable' + (isOut && i === 15 ? ' p' : '') + (on ? ' sorted' : '') +
+      return '<th data-c="' + i + '" class="sortable' + (isOut && i === SI() - 1 ? ' p' : '') + (on ? ' sorted' : '') +
         '" title="Klik untuk mengurutkan"><span class="ht">' + esc(t) + '</span><span class="arr">' +
         (on ? (so.dir === 'asc' ? '&#9650;' : '&#9660;') : '&#8597;') + '</span></th>';
     }).join('') + '</tr></thead><tbody>';
@@ -793,7 +795,7 @@ function render() {
       h += '<tr>'; rn++;
       for (let i = 0; i < v.head.length; i++) {
         const c = (i === 0 && numNo) ? base + rn : (r[i] == null ? '' : r[i]);
-        if (isOut && i === 16) h += '<td><span class="tag ' + (c === 'SIKK' ? 'sikk' : c === 'WO' ? 'wo' : 'none') + '">' +
+        if (isOut && i === SI()) h += '<td><span class="tag ' + (c === 'SIKK' ? 'sikk' : c === 'WO' ? 'wo' : 'none') + '">' +
           (c === 'SIKK' ? 'SIKK No' : c === 'WO' ? 'No WO' : 'Tidak ketemu') + '</span></td>';
         else if (isOut && i === 5 && !c) h += '<td class="miss"></td>';
         else h += '<td>' + esc(c) + '</td>';
@@ -906,7 +908,7 @@ function baCompute() {
   for (const r of d.out) {
     const i = baIdx(r);
     if (i === -2) { skip++; continue; }
-    const ck = gen(r[12]) + '\u0001' + gen(r[13]) + '\u0001' + gen(r[15]) + '\u0001' + (r[8] ? 'ada' : 'kosong') + '\u0001' + ((baCfg().ths && baCfg().ths.test(norm(r[4]) + ' ' + norm(r[5]))) ? 'THS' : '');
+    const ck = gen(r[12]) + '\u0001' + gen(r[13]) + '\u0001' + gen(r[SI() - 1]) + '\u0001' + (r[8] ? 'ada' : 'kosong') + '\u0001' + ((baCfg().ths && baCfg().ths.test(norm(r[4]) + ' ' + norm(r[5]))) ? 'THS' : '');
     const cc = combo.get(ck); if (cc) cc.n++; else combo.set(ck, { n: 1, i });
     if (i >= 0) cnt[i]++;
     else { un++; const k = (val(r[12]) || '(kosong)') + '  |  ' + (val(r[13]) || '(kosong)'); unTxt.set(k, (unTxt.get(k) || 0) + 1); }
@@ -960,9 +962,9 @@ function renderBA() {
 
 /* ---------- Popup detail kartu ---------- */
 const POP = {
-  sikk: { t: 'Cocok via SIKK No', f: r => r[16] === 'SIKK', fs: 'SIKK' },
-  wo:   { t: 'Cocok via No WO', f: r => r[16] === 'WO', fs: 'WO' },
-  none: { t: 'Tidak ketemu di Data Sebelumnya', f: r => r[16] === 'NONE', fs: 'NONE' },
+  sikk: { t: 'Cocok via SIKK No', f: r => r[SI()] === 'SIKK', fs: 'SIKK' },
+  wo:   { t: 'Cocok via No WO', f: r => r[SI()] === 'WO', fs: 'WO' },
+  none: { t: 'Tidak ketemu di Data Sebelumnya', f: r => r[SI()] === 'NONE', fs: 'NONE' },
   adv:  { t: 'Nama Advisor kosong', f: r => !r[5], fa: 'MISS' }
 };
 for (let i = 0; i < 20; i++) POP['ba' + i] = { t: 'Berita Acara', f: ((k) => r => baIdx(r) === k)(i), ba: true };
@@ -989,7 +991,7 @@ function drawPop() {
   const view = rows.slice(P.page * PAGE, P.page * PAGE + PAGE);
   let h = '<thead><tr>' + d.head.map((t, i) => {
     const on = P.sort && P.sort.c === i;
-    return '<th data-c="' + i + '" class="sortable' + (i === 15 ? ' p' : '') + (on ? ' sorted' : '') + '"><span class="ht">' + esc(t) +
+    return '<th data-c="' + i + '" class="sortable' + (i === SI() - 1 ? ' p' : '') + (on ? ' sorted' : '') + '"><span class="ht">' + esc(t) +
       '</span><span class="arr">' + (on ? (P.sort.dir === 'asc' ? '&#9650;' : '&#9660;') : '&#8597;') + '</span></th>';
   }).join('') + '</tr></thead><tbody>';
   if (!view.length) h += '<tr><td colspan="' + d.head.length + '" class="empty">Tidak ada data.</td></tr>';
@@ -998,7 +1000,7 @@ function drawPop() {
     h += '<tr>'; pn++;
     for (let i = 0; i < d.head.length; i++) {
       const c = (i === 0 && d.head[0] === 'No') ? P.page * PAGE + pn : (r[i] == null ? '' : r[i]);
-      if (i === 16) h += '<td><span class="tag ' + (c === 'SIKK' ? 'sikk' : c === 'WO' ? 'wo' : 'none') + '">' + (SRC_TXT[c] || c) + '</span></td>';
+      if (i === SI()) h += '<td><span class="tag ' + (c === 'SIKK' ? 'sikk' : c === 'WO' ? 'wo' : 'none') + '">' + (SRC_TXT[c] || c) + '</span></td>';
       else if (i === 5 && !c) h += '<td class="miss"></td>';
       else h += '<td>' + esc(c) + '</td>';
     }
@@ -1022,9 +1024,9 @@ function popExport(kind) {       // export isi popup yang sedang tampil (ikut pe
     const d = scoped(), def = POP[P.kind], br = BR.find(b => b.key === S.cur);
     const head = d.head.slice(), rows = popRows().map((r, ri) => head.map((_, i) => {
       const c = (i === 0 && head[0] === 'No') ? ri + 1 : (r[i] == null ? '' : r[i]);
-      return i === 16 ? (SRC_TXT[c] || c) : c;
+      return i === SI() ? (SRC_TXT[c] || c) : c;
     }));
-    head[16] = 'Sumber Data';
+    head[SI()] = 'Sumber Data';
     const item = { tab: 'pop', title: def.t.replace(/^Berita Acara - /, 'BA - '), head, rows };
     const base = 'SIKK_' + br.name.replace(/\s+/g, '_') + '_' + def.t.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') + (periodLabel() ? '_' + periodLabel().replace(/\s+/g, '_') : '') + '_' + stamp();
     if (kind === 'pdf') exportPDF([item], 'cur', base); else exportXLS([item], 'cur', base);
@@ -1053,16 +1055,16 @@ function exportItem(tab, active) {        // active = ikut filter, pencarian dan
     const numNo = head[0] === 'No';
     const rows = v.rows.map((r, ri) => head.map((_, i) => {
       const c = (i === 0 && numNo) ? ri + 1 : (r[i] == null ? '' : r[i]);
-      return (OUTLIKE.includes(tab) && i === 16) ? (SRC_TXT[c] || c) : c;
+      return (OUTLIKE.includes(tab) && i === SI()) ? (SRC_TXT[c] || c) : c;
     }));
-    if (OUTLIKE.includes(tab)) head[16] = 'Sumber Data';
+    if (OUTLIKE.includes(tab)) head[SI()] = 'Sumber Data';
     return { tab, title: TAB_LABEL[tab], head, rows };
   } finally { S.tab = keep; }
 }
 function recheckItem() {         // SIKK No terisi tapi Vhc Out kosong, dan Unit PKB/WO Work In Process (ikut periode yang dipilih)
-  const d = scoped(), head = d.head.slice(); head[16] = 'Sumber Data';
+  const d = scoped(), head = d.head.slice(); head[SI()] = 'Sumber Data';
   const wip = baCfg().lines.findIndex(l => /work\s+in\s+(process|progress)/i.test(l.t));
-  const fmt = r => r.map((x, i) => i === 16 ? (SRC_TXT[x] || x) : (x == null ? '' : x));
+  const fmt = r => r.map((x, i) => i === SI() ? (SRC_TXT[x] || x) : (x == null ? '' : x));
   return { tab: 'recheck', title: 'Recheck', head, blocks: [
     { label: 'SIKK No tanpa Vhc Out', rows: d.out.filter(r => val(r[8]) && !val(r[9])).map(fmt) },
     { label: 'Unit PKB/WO Work In Process', rows: wip < 0 ? [] : d.out.filter(r => baIdx(r) === wip).map(fmt) }
@@ -1087,15 +1089,15 @@ async function exportPeriksa() {
     perTgl.rows.sort((a, c) => { const x = tm(a[1]), y = tm(c[1]); if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1; return x !== y ? x - y : String(a[3]).localeCompare(String(c[3])); });
     perTgl.rows.forEach((r, n) => { r[0] = n + 1; });
     // Sheet1 dan Per Tgl WO: kolom Keterangan, Fisik SIKK, Tgl Keluar Mobil, Kolom P berupa rumus yang membaca sheet Per No SIKK
-    const lk = { sheet: 'Per No SIKK', n: perSikk.rows.length, cols: [12, 13, 14, 15] };
+    const lk = { sheet: 'Per No SIKK', n: perSikk.rows.length, cols: Array.from({ length: SI() - 12 }, (_, i) => 12 + i) };
     sh.lookup = lk; perTgl.lookup = lk;
     const items = [db, sh, perTgl, perSikk, recheckItem(), exportItem('ba', false)];
     // tanpa kolom Sumber Data, dan kolom P (indeks 15) tanpa garis
     items.forEach(it => {
       if (it.tab === 'ba' || it.tab === 'db') return;
-      it.head = it.head.slice(0, 16); it.noBorder = [15];
-      if (it.rows) it.rows = it.rows.map(r => r.slice(0, 16));
-      if (it.blocks) it.blocks.forEach(bl => { bl.rows = bl.rows.map(r => r.slice(0, 16)); });
+      const si = SI(); it.head = it.head.slice(0, si); it.noBorder = [si - 1];
+      if (it.rows) it.rows = it.rows.map(r => r.slice(0, si));
+      if (it.blocks) it.blocks.forEach(bl => { bl.rows = bl.rows.map(r => r.slice(0, si)); });
     });
     const base = 'SIKK_' + br.name.replace(/\s+/g, '_') + '_Periksa_SIKK' + (periodLabel() ? '_' + periodLabel().replace(/\s+/g, '_') : '') + '_' + stamp();
     await exportXLS(items, 'all', base);
@@ -1148,7 +1150,7 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
   const W = { AM: [8.7, 17.5, 18.4, 23.5, 8.4, 23.5, 41.3, 18.8, 19.1, 18.8, 27.2, 8.1, 16, 27.6, 14.9, 13.1, 14],
               PF: [8.7, 17.5, 18.4, 23.5, 8.4, 23.5, 41.3, 18.8, 19.1, 18.8, 27.2, 8.1, 16, 27.6, 14.9, 13.1, 14],
               BP: [8.7, 16.4, 17.4, 22.5, 10.1, 20.8, 40.9, 18.8, 19.1, 18.8, 27.2, 8.1, 60, 25.9, 14.9, 13.1, 14],
-              OX: [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 11.9, 8.5, 84.5, 31.6, 14.9, 13.1, 14] }[S.cur] || [];
+              OX: [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 11.9, 8.5, 84.5, 31.6, 14.9, 14.9, 13.1, 14] }[S.cur] || [];
   const nc = it.head.length, hasHead = it.head.map(h => !(h === '' || h == null));
   it.head.forEach((h, c) => { ws.getColumn(c + 1).width = W[c] || 14; });
   const DT = /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i, DTT = /^(sikk tgl|vhc out)$/i;
@@ -1251,7 +1253,7 @@ async function exportXLSX(items, scope, base) {
     const W1 = { AM: [8.7, 17.5, 18.4, 23.5, 8.4, 23.5, 41.3, 18.8, 19.1, 18.8, 27.2, 8.1, 16, 27.6, 14.9, 13.1, 14],
                  PF: [8.7, 17.5, 18.4, 23.5, 8.4, 23.5, 41.3, 18.8, 19.1, 18.8, 27.2, 8.1, 16, 27.6, 14.9, 13.1, 14],
                  BP: [8.7, 16.4, 17.4, 22.5, 10.1, 20.8, 40.9, 18.8, 19.1, 18.8, 27.2, 8.1, 60, 25.9, 14.9, 13.1, 14],
-                 OX: [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 11.9, 8.5, 84.5, 31.6, 14.9, 13.1, 14] }[S.cur] || [];
+                 OX: [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 11.9, 8.5, 84.5, 31.6, 14.9, 14.9, 13.1, 14] }[S.cur] || [];
     const WDB = [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 7, 8.1];
     it.head.forEach((h, c) => { ws.getColumn(c + 1).width = lay === 'db' ? (WDB[c] || 12) : lay === 'sheet1' ? (W1[c] || 14) : Math.min(40, Math.max(12, String(h).length + 4)); });
     const numCols = []; it.head.forEach((h, c) => { if (String(h).trim() === 'No') numCols.push(c); });
