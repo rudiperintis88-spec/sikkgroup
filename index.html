@@ -1139,7 +1139,10 @@ function recheckItem() {         // SIKK No terisi tapi Vhc Out kosong, dan Unit
   const cmpS = (x, y) => { x = String(x == null ? '' : x).trim(); y = String(y == null ? '' : y).trim(); return x === y ? 0 : !x ? 1 : !y ? -1 : x.localeCompare(y, 'id', { sensitivity: 'base' }); };
   const sorted = (rows, cmp) => rows.map((r, i) => ({ r, i })).sort((a, c) => cmp(a.r, c.r) || a.i - c.i).map(x => x.r);
   const t1 = sorted(d.out.filter(r => val(r[8]) && !val(r[9]) && !val(r[10])), (a, c) => cmpT(tm(a[7]), tm(c[7])) || cmpS(a[8], c[8]));      // urut SIKK Tgl lalu SIKK No
-  const t2 = sorted(wip < 0 ? [] : d.out.filter(r => baIdx(r) === wip), (a, c) => cmpS(a[5], c[5]) || cmpT(tm(a[1]), tm(c[1])) || cmpS(a[3], c[3]));   // urut Nama Advisor lalu TglWO
+  const cfgB = baCfg();
+  // Work In Process = baris WIP di Berita Acara, ditambah baris tanpa Keterangan dan tanpa SIKK No yang di Berita Acara masuk baris lain (Body Repair: Tunggu Penjelasan SA)
+  const isWip = r => { const i = baIdx(r); return i === wip || (i >= 0 && i === cfgB.blank && !val(r[12]) && !val(r[8])); };
+  const t2 = sorted(wip < 0 ? [] : d.out.filter(isWip), (a, c) => cmpS(a[5], c[5]) || cmpT(tm(a[1]), tm(c[1])) || cmpS(a[3], c[3]));   // urut Nama Advisor lalu TglWO
   // bulan berjalan = bulan TglWO paling baru di seluruh data; khusus tabel SIKK No tanpa Vhc Out, TglWO di luar bulan itu dianggap sudah diperiksa
   let cur = null; const all = S.data[S.cur] && S.data[S.cur].out;
   if (all) for (const r of all) { const q = parseTgl(r[1]); if (q) { const k = q.y * 12 + q.m; if (cur === null || k > cur) cur = k; } }
