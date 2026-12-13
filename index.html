@@ -1144,6 +1144,15 @@ function exportPDF(items, scope, base) {
 /* Export Excel yang memuat Berita Acara: ditulis dengan ExcelJS supaya tampilannya sama dengan sheet "Hasil" di Excel
    (Times New Roman judul, header abu-abu, Arial 10 isi, garis tipis, Grand Total digabung A:B dengan rumus SUM). */
 function XLSX_COL(c) { let n = c + 1, s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function xlFit(head, rows) {       // lebar kolom = teks terpanjang di kolom itu (judul maupun isi), supaya tidak terpotong
+  return head.map((h, c) => {
+    let m = String(h == null ? '' : h).length * 1.15;
+    for (const r of rows) { const v = r[c]; if (v == null || v === '') continue; const l = String(v).length; if (l > m) m = l; }
+    const hn = String(h == null ? '' : h).trim();
+    const lo = /^(sikk tgl|vhc out)$/i.test(hn) ? 22 : /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i.test(hn) ? 13 : 8;   // kolom tanggal minimal muat formatnya
+    return Math.min(150, Math.max(lo, Math.ceil(m * 1.12 + 2)));
+  });
+}
 function xlPick(lk, c, row) {      // INDEX/MATCH ke sheet Per No SIKK berdasarkan No WO (kolom D) baris ini
   const L = XLSX_COL(c), rg = "'" + lk.sheet + "'!";
   return 'INDEX(' + rg + '$' + L + '$8:$' + L + '$' + (7 + lk.n) + ',MATCH($D' + row + ',' + rg + '$D$8:$D$' + (7 + lk.n) + ',0))';
@@ -1156,8 +1165,17 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
               PF: [8.7, 17.5, 18.4, 23.5, 8.4, 23.5, 41.3, 18.8, 19.1, 18.8, 27.2, 8.1, 16, 27.6, 14.9, 13.1, 14],
               BP: [8.7, 16.4, 17.4, 22.5, 10.1, 20.8, 40.9, 18.8, 19.1, 18.8, 27.2, 8.1, 60, 25.9, 14.9, 13.1, 14],
               OX: [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 11.9, 8.5, 84.5, 31.6, 14.9, 14.9, 13.1, 14] }[S.cur] || [];
+  let stIdx = -1;
+  if (it.lookup) {      // Status Periksa menempati kolom P (Otoxpert: Q); Kolom P (catatan) bergeser satu kolom ke kanan. Keduanya tanpa garis
+    const k = it.head.length - 1; stIdx = k;
+    it.head = it.head.slice(0, k).concat(['Status Periksa', it.head[k]]);
+    it.blocks.forEach(bl => { bl.rows = bl.rows.map(r => r.slice(0, k).concat(['', r[k]])); });
+    it.noBorder = [k, k + 1];
+  }
+  const sc = c => (stIdx >= 0 && c > stIdx) ? c - 1 : c;      // kolom asal di sheet Per No SIKK
   const nc = it.head.length, hasHead = it.head.map(h => !(h === '' || h == null));
-  it.head.forEach((h, c) => { ws.getColumn(c + 1).width = W[c] || 14; });
+  const FW = xlFit(it.head, [].concat(...it.blocks.map(b => b.rows)));
+  it.head.forEach((h, c) => { ws.getColumn(c + 1).width = FW[c]; });
   const DT = /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i, DTT = /^(sikk tgl|vhc out)$/i;
   const colFmt = it.head.map(h => { const hn = String(h).trim(); return DT.test(hn) ? 'dd/mm/yyyy' : DTT.test(hn) ? 'dd/mm/yyyy  hh:mm:ss' : null; });
   ws.getCell('A1').value = 'RECHECK'; ws.getCell('A1').font = { name: 'Arial', size: 14, bold: true };
@@ -1172,11 +1190,11 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
       if ((it.noBorder || []).includes(c)) { x.font = F10B; x.alignment = { horizontal: 'center', vertical: 'top' }; return; }
       x.font = F10B; x.fill = YEL; x.alignment = { horizontal: 'center', vertical: 'top' }; x.border = BOX;
     });
-    if (it.lookup) { const x = ws.getCell(r, nc + 1); x.value = 'Status Periksa'; x.font = F10B; x.fill = YEL; x.alignment = { horizontal: 'center', vertical: 'top' }; x.border = BOX; ws.getColumn(nc + 1).width = 18; }
     bl.rows.forEach((row, ri) => {
       r++;
       const snap = String(row[12] == null ? '' : row[12]).trim();
       for (let c = 0; c < nc; c++) {
+        if (c === stIdx) continue;                          // diisi rumus Status Periksa di bawah
         let v = row[c];
         if (v === '' || v == null) v = null;
         else if (c === 0) v = ri + 1;
@@ -1186,20 +1204,20 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
         }
         if (v === null && !hasHead[c]) continue;
         const x = ws.getCell(r, c + 1);
-        if (it.lookup && it.lookup.cols.includes(c)) {      // Keterangan dst. ikut berubah bila diedit di Per No SIKK
-          const pk = xlPick(it.lookup, c, r);
+        if (it.lookup && it.lookup.cols.includes(sc(c))) {      // Keterangan dst. ikut berubah bila diedit di Per No SIKK
+          const pk = xlPick(it.lookup, sc(c), r);
           x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(' + pk + '="","",' + pk + '),""))', result: v === null ? '' : (v instanceof Date ? v.getTime() / 86400000 + 25569 : v) };
         } else if (v !== null) x.value = v;
         x.font = F10; x.alignment = TOP; if (hasHead[c] && !(it.noBorder || []).includes(c)) x.border = BOX;
         if (colFmt[c]) x.numFmt = colFmt[c];                  // kolom tanggal: format mengikuti judul kolom, juga untuk sel yang nanti Anda isi
-        else if (it.lookup && c >= 14 && it.lookup.cols.includes(c)) x.numFmt = 'dd/mm/yyyy';
+        else if (it.lookup && sc(c) >= 14 && it.lookup.cols.includes(sc(c))) x.numFmt = 'dd/mm/yyyy';
         else if (v instanceof Date) x.numFmt = (v.getUTCHours() || v.getUTCMinutes() || v.getUTCSeconds()) ? 'dd/mm/yyyy  hh:mm:ss' : 'dd/mm/yyyy';
       }
       if (it.lookup) {      // tanda: Keterangan di Per No SIKK sudah terisi dan berbeda dari isi saat diexport = sudah diperiksa
         const pk = xlPick(it.lookup, 12, r), lit = '"' + snap.replace(/"/g, '""') + '"';
-        const x = ws.getCell(r, nc + 1);
+        const x = ws.getCell(r, stIdx + 1);
         x.value = { formula: 'IF($D' + r + '="","",IFERROR(IF(AND(TRIM(' + pk + ')<>"",TRIM(' + pk + ')<>' + lit + '),"Sudah diperiksa",""),""))', result: '' };
-        x.font = F10B; x.alignment = TOP; x.border = BOX;
+        x.font = F10B; x.alignment = TOP;
       }
     });
     r++;
@@ -1273,7 +1291,8 @@ async function exportXLSX(items, scope, base) {
                  BP: [8.7, 16.4, 17.4, 22.5, 10.1, 20.8, 40.9, 18.8, 19.1, 18.8, 27.2, 8.1, 60, 25.9, 14.9, 13.1, 14],
                  OX: [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 11.9, 8.5, 84.5, 31.6, 14.9, 14.9, 13.1, 14] }[S.cur] || [];
     const WDB = [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 7, 8.1];
-    it.head.forEach((h, c) => { ws.getColumn(c + 1).width = lay === 'db' ? (WDB[c] || 12) : lay === 'sheet1' ? (W1[c] || 14) : Math.min(40, Math.max(12, String(h).length + 4)); });
+    const FW = xlFit(it.head, it.rows);
+    it.head.forEach((h, c) => { ws.getColumn(c + 1).width = FW[c]; });
     const numCols = []; it.head.forEach((h, c) => { if (String(h).trim() === 'No') numCols.push(c); });
     const INFO = /^\s*jumlah\s+(wo|sikk|vehicle\s*out)\b/i;
     // gaya dipasang per sel data saja (bukan per kolom) supaya baris kosong dan baris judul tidak ikut bergaris
