@@ -897,7 +897,7 @@ function render() {
    t = judul baris, r = kata kunci (huruf kecil) di Keterangan, ev = urutan pemeriksaan baris r (yang pertama cocok dipakai). */
 const WIPRE = /work\s+in\s+(process|progress)|\bwip\b/;
 const BA_CFG = {
-  AM: { title: 'GR Adam Malik', ths: /fahmi\s+siregar/, thsLine: 1, blank: 4, lines: [
+  AM: { title: 'GR Adam Malik', ths: /fahmi\s+siregar/, thsLine: 1, blank: -1, lines: [
     { t: 'Cetak SIKK' },
     { t: 'Unit THS Tidak Masuk Bengkel', r: /ths\s+tidak\s+masuk/ },
     { t: 'Unit yang memiliki PKB/WO lebih dari 1 (pecah billing TWC/ penambahan pengerjaan)', r: /pecah\s*billing|penambahan\s+pengerjaan/ },
@@ -913,7 +913,7 @@ const BA_CFG = {
     { t: 'Unit PKB/WO Buka Data PSO', r: /\bpso\b/ },
     { t: 'Unit PKB/WO Mobil Keluar Tanpa SIKK', r: /keluar\s+tanpa\s+sikk/ }
   ], ev: [5, 1, 7, 8, 6, 9, 10, 11, 12, 13, 2, 3, 4] },
-  PF: { title: 'GR Flamboyan', ths: /ade\s+tri/, thsLine: 1, blank: 4, lines: [
+  PF: { title: 'GR Flamboyan', ths: /ade\s+tri/, thsLine: 1, blank: -1, lines: [
     { t: 'Cetak SIKK' },
     { t: 'Unit THS Tidak Masuk Bengkel', r: /ths\s+tidak\s+masuk/ },
     { t: 'Unit yang memiliki PKB/WO lebih dari 1 (pecah billing TWC/ penambahan pengerjaan)', r: /pecah\s*billing|penambahan\s+pengerjaan/ },
@@ -942,7 +942,7 @@ const BA_CFG = {
     { t: 'Unit PKB/WO Keluar Tanpa SIKK', r: /keluar\s+tanpa\s+sikk/ },
     { t: 'Unit PKB/WO Ditarik Pihak Asuransi TLO', r: /asuransi\s+tlo/ }
   ], ev: [2, 4, 3, 5, 6, 7, 8, 9, 10, 11, 1] },
-  OX: { title: 'Otoxpert Tritura', blank: 1, lines: [
+  OX: { title: 'Otoxpert Tritura', blank: -1, lines: [
     { t: 'Cetak SIKK' },
     { t: 'Unit PKB/WO Work In Process', r: WIPRE },
     { t: 'Unit PKB/WO Batal (Klaim Free Carwash)', r: /car\s*wash|klaim\s+free/ },
