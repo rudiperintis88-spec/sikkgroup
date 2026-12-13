@@ -928,7 +928,7 @@ const BA_CFG = {
     { t: 'Unit PKB/WO Pembelian Sparepart Melalui Sales', r: /sparepart/ },
     { t: 'Unit PKB/WO Mobil Keluar Tanpa SIKK', r: /keluar\s+tanpa\s+sikk/ }
   ], ev: [1, 2, 3, 9, 4, 5, 6, 7, 8, 10, 11, 12] },
-  BP: { title: 'BP Flamboyan', blank: 12, lines: [
+  BP: { title: 'BP Flamboyan', blank: -1, lines: [
     { t: 'Cetak SIKK' },
     { t: 'Unit PKB/WO WIP (Work In Progress/ gantung belum billing)', r: WIPRE },
     { t: 'Unit yang memiliki PKB/WO lebih dari 1 (pecah billing)', r: /pecah\s*billing/ },
@@ -940,8 +940,7 @@ const BA_CFG = {
     { t: 'Unit PKB/WO Batal', r: /batal/ },
     { t: 'Unit PKB/WO Pembelian sparepart tagih vendor/ SA', r: /tagihan\s+(vendor|sa)\b/ },
     { t: 'Unit PKB/WO Keluar Tanpa SIKK', r: /keluar\s+tanpa\s+sikk/ },
-    { t: 'Unit PKB/WO Ditarik Pihak Asuransi TLO', r: /asuransi\s+tlo/ },
-    { t: 'Unit PKB/WO Tunggu Penjelasan SA' }
+    { t: 'Unit PKB/WO Ditarik Pihak Asuransi TLO', r: /asuransi\s+tlo/ }
   ], ev: [2, 4, 3, 5, 6, 7, 8, 9, 10, 11, 1] },
   OX: { title: 'Otoxpert Tritura', blank: 1, lines: [
     { t: 'Cetak SIKK' },
@@ -987,12 +986,13 @@ function baTitle() {
   if (!a) a = new Date();
   return 'Opname di PT. Perintis Perkasa (' + baCfg().title + ') Per ' + pad(a.getDate()) + ' ' + MONTHS[a.getMonth()] + ' ' + a.getFullYear();
 }
-function baView() {
+function baView(all) {      // baris berjumlah 0 tidak ditampilkan (nomor tetap berurutan); all = tampilkan semua baris (untuk Export Periksa SIKK yang berumus)
   const b = baCompute(); if (!b) return { head: [], rows: [] };
-  const rows = baCfg().lines.map((ln, i) => [i + 1, ln.t, b.cnt[i]]);
-  if (b.un) rows.push(['', 'Belum terklasifikasi', b.un]);
-  rows.push(['', 'Grand Total', b.total]);
-  return { head: ['No', 'Description', 'Jumlah'], rows, pre: ['BERITA ACARA', baTitle() + (periodLabel() ? ' | Periode ' + periodLabel() : '')] };
+  const rows = [], idx = [];
+  baCfg().lines.forEach((ln, i) => { if (all || b.cnt[i] > 0) { rows.push([all ? i + 1 : rows.length + 1, ln.t, b.cnt[i]]); idx.push(i); } });
+  if (b.un) { rows.push([all ? baCfg().lines.length + 1 : rows.length + 1, 'Belum terklasifikasi', b.un]); idx.push(null); }
+  rows.push(['', 'Grand Total', b.total]); idx.push(null);
+  return { idx, head: ['No', 'Description', 'Jumlah'], rows, pre: ['BERITA ACARA', baTitle() + (periodLabel() ? ' | Periode ' + periodLabel() : '')] };
 }
 function renderBA() {
   const v = baView(), b = baCompute();
@@ -1000,7 +1000,7 @@ function renderBA() {
     '<thead><tr><th style="width:70px">No.</th><th>Description</th><th class="r" style="width:140px">Jumlah</th></tr></thead><tbody>';
   v.rows.forEach((r, i) => {
     const last = i === v.rows.length - 1, un = r[1] === 'Belum terklasifikasi';
-    const key = last ? '' : (un ? 'bax' : 'ba' + (r[0] - 1));
+    const key = last ? '' : (un ? 'bax' : 'ba' + v.idx[i]);
     h += '<tr' + (key ? ' class="clkrow" data-ba="' + key + '" title="Klik untuk melihat daftar barisnya"' : ' class="batotal"') + '>' +
       '<td class="r">' + (r[0] === '' ? '' : r[0]) + '</td><td' + (un ? ' class="miss"' : '') + '>' + esc(r[1]) + '</td><td class="r">' + fnum(r[2]) + '</td></tr>';
   });
@@ -1140,8 +1140,8 @@ function recheckItem() {         // SIKK No terisi tapi Vhc Out kosong, dan Unit
   const sorted = (rows, cmp) => rows.map((r, i) => ({ r, i })).sort((a, c) => cmp(a.r, c.r) || a.i - c.i).map(x => x.r);
   const t1 = sorted(d.out.filter(r => val(r[8]) && !val(r[9]) && !val(r[10])), (a, c) => cmpT(tm(a[7]), tm(c[7])) || cmpS(a[8], c[8]));      // urut SIKK Tgl lalu SIKK No
   const cfgB = baCfg();
-  // Work In Process = baris WIP di Berita Acara, ditambah baris tanpa Keterangan dan tanpa SIKK No yang di Berita Acara masuk baris lain (Body Repair: Tunggu Penjelasan SA)
-  const isWip = r => { const i = baIdx(r); return i === wip || (i >= 0 && i === cfgB.blank && !val(r[12]) && !val(r[8])); };
+  // Work In Process = baris WIP di Berita Acara, ditambah baris tanpa Keterangan dan tanpa SIKK No yang di Berita Acara tidak masuk baris Work In Process (Body Repair: Belum terklasifikasi)
+  const isWip = r => { const i = baIdx(r); return i === wip || (i === cfgB.blank && !val(r[12]) && !val(r[8])); };
   const t2 = sorted(wip < 0 ? [] : d.out.filter(isWip), (a, c) => cmpS(a[5], c[5]) || cmpT(tm(a[1]), tm(c[1])) || cmpS(a[3], c[3]));   // urut Nama Advisor lalu TglWO
   // bulan berjalan = bulan TglWO paling baru di seluruh data; khusus tabel SIKK No tanpa Vhc Out, TglWO di luar bulan itu dianggap sudah diperiksa
   let cur = null; const all = S.data[S.cur] && S.data[S.cur].out;
@@ -1181,8 +1181,8 @@ async function exportPeriksa() {
     rc.blocks.forEach(bl => bl.rows.forEach((r, i) => { if (!(bl.old && bl.old[i]) && val(r[3])) blankWO.add(String(r[3]).trim()); }));
     const klSnap = [];      // Keterangan asli baris yang dikosongkan: dipakai sheet Klasifikasi selama sel Per No SIKK masih kosong, agar Berita Acara tidak bergeser sebelum Anda mengisinya
     perSikk.rows.forEach((r, i) => { klSnap[i] = null; if (blankWO.has(String(r[3]).trim())) { klSnap[i] = val(r[12]).slice(0, 240); for (let c = 12; c < SI() - 1; c++) r[c] = ''; } });
-    const baIt = exportItem('ba', false);
-    if (!baIt.rows.some(r => r[1] === 'Belum terklasifikasi')) { const gi = baIt.rows.findIndex(r => r[1] === 'Grand Total'); baIt.rows.splice(gi < 0 ? baIt.rows.length : gi, 0, ['', 'Belum terklasifikasi', 0]); }
+    const baIt = exportItem('ba', false); baIt.rows = baView(true).rows.slice();      // semua baris (termasuk yang 0) karena angkanya berumus dan bisa berubah
+    if (!baIt.rows.some(r => r[1] === 'Belum terklasifikasi')) { const gi = baIt.rows.findIndex(r => r[1] === 'Grand Total'); baIt.rows.splice(gi < 0 ? baIt.rows.length : gi, 0, [baCfg().lines.length + 1, 'Belum terklasifikasi', 0]); }
     baIt.baF = { n: perSikk.rows.length, col: XLSX_COL(3 + baCfg().ev.length) };     // kolom hasil di sheet Klasifikasi
     const klIt = { tab: 'klas', title: 'Klasifikasi', head: [], rows: [], n: perSikk.rows.length, snap: klSnap };
     const items = [db, sh, perTgl, perSikk, rc, baIt, klIt];
@@ -1417,9 +1417,14 @@ async function exportXLSX(items, scope, base) {
         const row = 7 + i;
         const a = ws.getCell(row, 1), b = ws.getCell(row, 2), c = ws.getCell(row, 3);
         a.value = r[0] === '' ? null : +r[0]; b.value = r[1]; c.value = +r[2];
-        if (it.baF) { const cl = it.baF.col; c.value = { formula: 'COUNTIF(Klasifikasi!$' + cl + '$8:$' + cl + '$' + (7 + it.baF.n) + ',' + (r[0] === '' ? -1 : i) + ')', result: +r[2] }; }
+        if (it.baF) { const cl = it.baF.col; c.value = { formula: 'COUNTIF(Klasifikasi!$' + cl + '$8:$' + cl + '$' + (7 + it.baF.n) + ',' + (r[1] === 'Belum terklasifikasi' ? -1 : i) + ')', result: +r[2] }; }
+        if (it.baF) {      // jumlah 0: No, Description dan Jumlah dikosongkan lewat rumus (muncul sendiri bila jumlahnya > 0)
+          const q = +r[2] > 0;
+          a.value = { formula: 'IF(C' + row + '=0,"",COUNTIF(C$7:C' + row + ',">0"))' };
+          b.value = { formula: 'IF(C' + row + '=0,"",' + '"' + String(r[1]).replace(/"/g, '""') + '")' };
+        }
         [a, b, c].forEach(x => { x.font = { name: 'Arial', size: 10 }; x.alignment = { vertical: 'top' }; x.border = BOX; });
-        c.numFmt = ACC;
+        c.numFmt = it.baF ? '_(* #,##0_);_(* \\(#,##0\\);_(* ""_);_(@_)' : ACC;
       });
       if (tot >= 0) {
         const row = 7 + lines.length;
