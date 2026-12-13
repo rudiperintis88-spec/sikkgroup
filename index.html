@@ -1172,6 +1172,11 @@ async function exportPeriksa() {
     const lk = { sheet: 'Per No SIKK', n: perSikk.rows.length, cols: Array.from({ length: SI() - 12 }, (_, i) => 12 + i) };
     sh.lookup = lk; perTgl.lookup = lk;
     const rc = recheckItem(); rc.lookup = lk;
+    // Per No SIKK: baris yang masuk daftar Recheck dikosongkan (Keterangan, Fisik SIKK, Tgl Keluar Mobil, Tgl Pelunasan) untuk diisi;
+    // baris di luar bulan berjalan pada tabel SIKK No tanpa Vhc Out tidak dikosongkan karena sudah dianggap diperiksa
+    const blankWO = new Set();
+    rc.blocks.forEach(bl => bl.rows.forEach((r, i) => { if (!(bl.old && bl.old[i]) && val(r[3])) blankWO.add(String(r[3]).trim()); }));
+    perSikk.rows.forEach(r => { if (blankWO.has(String(r[3]).trim())) for (let c = 12; c < SI() - 1; c++) r[c] = ''; });
     const items = [db, sh, perTgl, perSikk, rc, exportItem('ba', false)];
     // tanpa kolom Sumber Data, dan kolom P (indeks 15) tanpa garis
     items.forEach(it => {
