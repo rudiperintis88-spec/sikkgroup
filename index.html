@@ -1179,8 +1179,8 @@ async function exportPeriksa() {
     // baris di luar bulan berjalan pada tabel SIKK No tanpa Vhc Out tidak dikosongkan karena sudah dianggap diperiksa
     const blankWO = new Set();
     rc.blocks.forEach(bl => bl.rows.forEach((r, i) => { if (!(bl.old && bl.old[i]) && val(r[3])) blankWO.add(String(r[3]).trim()); }));
-    const klSnap = [];      // Keterangan asli baris yang dikosongkan: dipakai sheet Klasifikasi selama sel Per No SIKK masih kosong, agar Berita Acara tidak bergeser sebelum Anda mengisinya
-    perSikk.rows.forEach((r, i) => { klSnap[i] = null; if (blankWO.has(String(r[3]).trim())) { klSnap[i] = val(r[12]).slice(0, 240); for (let c = 12; c < SI() - 1; c++) r[c] = ''; } });
+    const klSnap = [];      // (tidak dipakai lagi) sel Per No SIKK yang kosong dihitung sebagai Keterangan kosong
+    perSikk.rows.forEach((r, i) => { klSnap[i] = null; if (blankWO.has(String(r[3]).trim())) { for (let c = 12; c < SI() - 1; c++) r[c] = ''; } });
     const baIt = exportItem('ba', false); baIt.rows = baView(true).rows.slice();      // semua baris (termasuk yang 0) karena angkanya berumus dan bisa berubah
     if (!baIt.rows.some(r => r[1] === 'Belum terklasifikasi')) { const gi = baIt.rows.findIndex(r => r[1] === 'Grand Total'); baIt.rows.splice(gi < 0 ? baIt.rows.length : gi, 0, [baCfg().lines.length + 1, 'Belum terklasifikasi', 0]); }
     baIt.baF = { n: perSikk.rows.length, col: XLSX_COL(3 + baCfg().ev.length) };     // kolom hasil di sheet Klasifikasi
