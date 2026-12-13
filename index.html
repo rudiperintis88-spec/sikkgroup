@@ -1277,6 +1277,7 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
       if ((it.noBorder || []).includes(c)) { x.font = F10B; x.alignment = { horizontal: 'center', vertical: 'top' }; return; }
       x.font = F10B; x.fill = YEL; x.alignment = { horizontal: 'center', vertical: 'top' }; x.border = BOX;
     });
+    const rStart = r + 1;
     bl.rows.forEach((row, ri) => {
       r++;
       // Keterangan, Fisik SIKK, Tgl Keluar Mobil (dan Tgl Pelunasan bila ada) dikosongkan di Recheck; baru terisi bila diubah di sheet Per No SIKK
@@ -1322,6 +1323,10 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
         x.font = F10B; x.alignment = TOP;
       }
     });
+    if (it.lookup && bl.rows.length) {       // tulisan "Sudah diperiksa" diberi warna hijau muda
+      const L = ws.getColumn(stIdx + 1).letter;
+      ws.addConditionalFormatting({ ref: L + rStart + ':' + L + (rStart + bl.rows.length - 1), rules: [{ type: 'cellIs', operator: 'equal', formulae: ['"Sudah diperiksa"'], priority: 1, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFEBF1DE' } } } }] });
+    }
     r++;
   });
   ws.views = [{ state: 'frozen', ySplit: 4 }];             // beku sampai baris judul kolom pertama
