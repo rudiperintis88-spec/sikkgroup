@@ -1418,13 +1418,8 @@ async function exportXLSX(items, scope, base) {
         const a = ws.getCell(row, 1), b = ws.getCell(row, 2), c = ws.getCell(row, 3);
         a.value = r[0] === '' ? null : +r[0]; b.value = r[1]; c.value = +r[2];
         if (it.baF) { const cl = it.baF.col; c.value = { formula: 'COUNTIF(Klasifikasi!$' + cl + '$8:$' + cl + '$' + (7 + it.baF.n) + ',' + (r[1] === 'Belum terklasifikasi' ? -1 : i) + ')', result: +r[2] }; }
-        if (it.baF) {      // jumlah 0: No, Description dan Jumlah dikosongkan lewat rumus (muncul sendiri bila jumlahnya > 0)
-          const q = +r[2] > 0;
-          a.value = { formula: 'IF(C' + row + '=0,"",COUNTIF(C$7:C' + row + ',">0"))' };
-          b.value = { formula: 'IF(C' + row + '=0,"",' + '"' + String(r[1]).replace(/"/g, '""') + '")' };
-        }
         [a, b, c].forEach(x => { x.font = { name: 'Arial', size: 10 }; x.alignment = { vertical: 'top' }; x.border = BOX; });
-        c.numFmt = it.baF ? '_(* #,##0_);_(* \\(#,##0\\);_(* ""_);_(@_)' : ACC;
+        c.numFmt = ACC;
       });
       if (tot >= 0) {
         const row = 7 + lines.length;
