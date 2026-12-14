@@ -1185,6 +1185,8 @@ async function exportPeriksa() {
     const lk = { sheet: 'Per No SIKK', n: perSikk.rows.length, cols: Array.from({ length: SI() - 12 }, (_, i) => 12 + i) };
     sh.lookup = lk; perTgl.lookup = lk;
     const rc = recheckItem(); rc.lookup = lk;
+    { const b0 = rc.blocks[0], keep = b0.rows.map(r => !val(r[12]));      // SIKK No tanpa Vhc Out: hanya yang Keterangannya kosong yang perlu dicek; yang sudah terisi tidak ditampilkan dan tetap utuh di Per No SIKK
+      b0.old = b0.old.filter((_, i) => keep[i]); b0.rows = b0.rows.filter((_, i) => keep[i]).map((r, i) => { r = r.slice(); r[0] = i + 1; return r; }); }
     // Per No SIKK: baris yang masuk daftar Recheck dikosongkan (Keterangan, Fisik SIKK, Tgl Keluar Mobil, Tgl Pelunasan) untuk diisi;
     // baris di luar bulan berjalan pada tabel SIKK No tanpa Vhc Out tidak dikosongkan karena sudah dianggap diperiksa
     const blankWO = new Set();
@@ -1334,7 +1336,6 @@ function recheckPrep(it) {      // Status Periksa menempati kolom P (Otoxpert: Q
 function xlRecheckView(ws, vi) {
   const it = vi.src; recheckPrep(it);
   const THIN = { style: 'thin', color: { argb: 'FF000000' } }, BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
-  const YEL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
   const F10 = { name: 'Arial', size: 10 }, F10B = { name: 'Arial', size: 10, bold: true };
   const nc = it.head.length, st = it.stIdx, hasHead = it.head.map(h => !(h === '' || h == null));
   const DT = /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i, DTT = /^(sikk tgl|vhc out)$/i;
@@ -1342,54 +1343,50 @@ function xlRecheckView(ws, vi) {
   const FW = xlFit(it.head, [].concat(...it.blocks.map(b => b.rows)));
   FW.forEach((w, c) => { ws.getColumn(c + 1).width = w; });
   const n1 = it.blocks[0].rows.length, n2 = it.blocks[1].rows.length;
-  const SRC = "'Recheck Data'!", ST = XLSX_COL(st);
-  const s1 = 5, e1 = 4 + n1, s2 = 10 + n1, e2 = 9 + n1 + n2;                       // baris data di sheet sumber
-  const rng = (c, a, b) => SRC + '$' + XLSX_COL(c) + '$' + a + ':$' + XLSX_COL(c) + '$' + b;
-  const HP = nc + 3;                                                                 // kolom bantu di sheet ini (disembunyikan): posisi baris sumber
-  const hp = XLSX_COL(HP - 1), RB = XLSX_COL(nc + 2), RD = XLSX_COL(nc + 3);         // kolom peringkat di sheet sumber
-  ws.getColumn(HP).hidden = true;
+  const SRC = "'Recheck Data'!";
+  const s1 = 5, e1 = 4 + n1, s2 = 10 + n1, e2 = 9 + n1 + n2;
   const rk = (col, a, b) => SRC + '$' + col + '$' + a + ':$' + col + '$' + b;
+  const RB = XLSX_COL(nc + 2), RD = XLSX_COL(nc + 3);                                 // kolom peringkat di sheet sumber
+  const HT = nc + 3, HK = nc + 4, HS = nc + 5, HN = nc + 6;                          // kolom bantu (disembunyikan): tipe baris, nomor, posisi, jumlah
+  [HT, HK, HS, HN].forEach(c => { ws.getColumn(c).hidden = true; });
+  const cT = XLSX_COL(HT - 1), cK = XLSX_COL(HK - 1), cS = XLSX_COL(HS - 1), cN = XLSX_COL(HN - 1);
   ws.getCell('A1').value = 'RECHECK'; ws.getCell('A1').font = { name: 'Arial', size: 14, bold: true };
+  ws.getCell(cN + '1').value = { formula: n1 ? 'COUNT(' + rk(RB, s1, e1) + ')' : '0' };   // nA: belum diperiksa tabel 1
+  ws.getCell(cN + '2').value = { formula: n2 ? 'COUNT(' + rk(RB, s2, e2) + ')' : '0' };   // nB: belum diperiksa tabel 2
+  ws.getCell(cN + '3').value = { formula: 'COUNT(' + rk(RD, s1, e2) + ')' };                // nC: sudah diperiksa
+  const nA = '$' + cN + '$1', nB = '$' + cN + '$2', nC = '$' + cN + '$3';
+  const q = t => '"' + String(t).replace(/"/g, '""') + '"';
+  const R0 = 3, T = 8 + n1 + n2;                                                          // susunan dinamis: tabel saling menempel tanpa baris kosong panjang
+  const last = R0 + T - 1;
   const bordCols = []; for (let c = 0; c < nc; c++) if (hasHead[c] && !(it.noBorder || []).includes(c)) bordCols.push(c);
-  const cfBorder = (a, b) => { if (b < a) return; bordCols.forEach(c => ws.addConditionalFormatting({ ref: XLSX_COL(c) + a + ':' + XLSX_COL(c) + b, rules: [{ type: 'expression', formulae: ['$' + hp + a + '<>""'], priority: 1, style: { border: BOX } }] })); };
-  const header = r => it.head.forEach((h, c) => {
-    if (!hasHead[c]) return;
-    const x = ws.getCell(r, c + 1); x.value = h; x.font = F10B; x.alignment = { horizontal: 'center', vertical: 'top' };
-    if (!(it.noBorder || []).includes(c)) { x.fill = YEL; x.border = BOX; }
-  });
-  const label = (r, f) => { const x = ws.getCell(r, 1); x.value = { formula: f }; x.font = { name: 'Arial', size: 11, bold: true }; };
-  const cell = (r, c, f) => { const x = ws.getCell(r, c + 1); x.value = { formula: f }; x.font = c === st ? F10B : F10; x.alignment = { vertical: 'top' }; if (fmts[c]) x.numFmt = fmts[c]; };
-  const pull = (c, a, b, pos) => 'IF(INDEX(' + rng(c, a, b) + ',' + pos + ')="","",INDEX(' + rng(c, a, b) + ',' + pos + '))';
-  // tabel belum diperiksa (blok 1 dan 2)
-  const belum = (lblRow, a, b, n, lab) => {
-    label(lblRow, '"' + lab.replace(/"/g, '""') + ' - belum diperiksa ("&TEXT(' + (n ? 'COUNT(' + rk(RB, a, b) + ')' : '0') + ',"#,##0")&" baris)"');
-    header(lblRow + 1);
-    for (let k = 1; k <= n; k++) {
-      const r = lblRow + 1 + k;
-      ws.getCell(hp + r).value = { formula: 'IFERROR(MATCH(' + k + ',' + rk(RB, a, b) + ',0),"")' };
-      for (let c = 0; c < nc; c++) if (hasHead[c]) cell(r, c, 'IF($' + hp + r + '="","",' + pull(c, a, b, '$' + hp + r) + ')');
+  for (let i = 1; i <= T; i++) {
+    const r = R0 + i - 1, t = '$' + cT + r, k = '$' + cK + r, ps = '$' + cS + r;
+    ws.getCell(cT + r).value = { formula:
+      'IF(' + i + '=1,"LA",IF(' + i + '=2,"HA",IF(' + i + '<=2+' + nA + ',"DA",IF(' + i + '=3+' + nA + ',"",IF(' + i + '=4+' + nA + ',"LB",IF(' + i + '=5+' + nA + ',"HB",IF(' + i + '<=5+' + nA + '+' + nB + ',"DB",IF(' + i + '=6+' + nA + '+' + nB + ',"",IF(' + i + '=7+' + nA + '+' + nB + ',"LC",IF(' + i + '=8+' + nA + '+' + nB + ',"HC",IF(' + i + '<=8+' + nA + '+' + nB + '+' + nC + ',"DC","")))))))))))' };
+    ws.getCell(cK + r).value = { formula: 'IF(' + t + '="DA",' + i + '-2,IF(' + t + '="DB",' + i + '-5-' + nA + ',IF(' + t + '="DC",' + i + '-8-' + nA + '-' + nB + ',"")))' };
+    const pA = n1 ? 'MATCH(' + k + ',' + rk(RB, s1, e1) + ',0)' : '""', pB = n2 ? 'MATCH(' + k + ',' + rk(RB, s2, e2) + ',0)+' + (s2 - s1) : '""';
+    ws.getCell(cS + r).value = { formula: 'IFERROR(IF(' + t + '="DA",' + pA + ',IF(' + t + '="DB",' + pB + ',IF(' + t + '="DC",MATCH(' + k + ',' + rk(RD, s1, e2) + ',0),""))),"")' };
+    for (let c = 0; c < nc; c++) {
+      if (!hasHead[c]) continue;
+      const hdr = 'IF(OR(' + t + '="HA",' + t + '="HB",' + t + '="HC"),' + q(it.head[c]) + ',';
+      const col = rk(XLSX_COL(c), s1, e2), body = 'IF(' + ps + '="","",' + (c === 0 ? k : 'IF(INDEX(' + col + ',' + ps + ')="","",INDEX(' + col + ',' + ps + '))') + ')';
+      let f;
+      if (c === 0) f = 'IF(' + t + '="LA",' + (q(it.blocks[0].label + ' - belum diperiksa (')) + '&TEXT(' + nA + ',"0")&" baris)",IF(' + t + '="LB",' + q(it.blocks[1].label + ' - belum diperiksa (') + '&TEXT(' + nB + ',"0")&" baris)",IF(' + t + '="LC",' + q('Sudah diperiksa (') + '&TEXT(' + nC + ',"0")&" baris)",' + hdr + body + '))))';
+      else f = hdr + body + ')';
+      const x = ws.getCell(r, c + 1); x.value = { formula: f }; x.font = F10; x.alignment = { vertical: 'top' };
+      if (fmts[c]) x.numFmt = fmts[c];
     }
-    cfBorder(lblRow + 2, lblRow + 1 + n);
-  };
-  const l1 = 3, l2 = 8 + n1, l3 = 13 + n1 + n2;
-  belum(l1, s1, e1, n1, it.blocks[0].label);
-  belum(l2, s2, e2, n2, it.blocks[1].label);
-  // tabel sudah diperiksa (gabungan kedua tabel), diambil dari rentang sumber s1..e2
-  label(l3, '"Sudah diperiksa ("&TEXT(COUNT(' + rk(RD, s1, e2) + '),"#,##0")&" baris)"');
-  header(l3 + 1);
-  for (let k = 1; k <= n1 + n2; k++) {
-    const r = l3 + 1 + k;
-    ws.getCell(hp + r).value = { formula: 'IFERROR(MATCH(' + k + ',' + rk(RD, s1, e2) + ',0),"")' };
-    for (let c = 0; c < nc; c++) if (hasHead[c]) cell(r, c, 'IF($' + hp + r + '="","",' + pull(c, s1, e2, '$' + hp + r) + ')');
+    ws.getCell(r, 1).font = F10;
   }
-  // sheet sumber: kolom bantu kolom A = nomor baris relatif; di tabel 1 dan 2 nomor baris dihitung dari ROW() sheet sumber
-  const stL = XLSX_COL(st);
-  [[l1 + 2, l1 + 1 + n1], [l2 + 2, l2 + 1 + n2], [l3 + 2, l3 + 1 + n1 + n2]].forEach(([a, b]) => {
-    if (b < a) return;
-    ws.addConditionalFormatting({ ref: stL + a + ':' + stL + b, rules: [{ type: 'cellIs', operator: 'equal', formulae: ['"Sudah diperiksa"'], priority: 2, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFEBF1DE' } } } }] });
-  });
-  cfBorder(l3 + 2, l3 + 1 + n1 + n2);
-  ws.views = [{ state: 'frozen', ySplit: 4 }];
+  const ref = c => XLSX_COL(c) + R0 + ':' + XLSX_COL(c) + last;
+  const isT = (...ts) => 'OR(' + ts.map(x => '$' + cT + R0 + '="' + x + '"').join(',') + ')';
+  ws.addConditionalFormatting({ ref: 'A' + R0 + ':A' + last, rules: [{ type: 'expression', formulae: [isT('LA', 'LB', 'LC')], priority: 1, style: { font: { bold: true, size: 11 } } }] });
+  bordCols.forEach(c => ws.addConditionalFormatting({ ref: ref(c), rules: [
+    { type: 'expression', formulae: [isT('HA', 'HB', 'HC')], priority: 2, style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFFF00' } }, border: BOX } },
+    { type: 'expression', formulae: [isT('DA', 'DB', 'DC')], priority: 3, style: { border: BOX } }] }));
+  (it.noBorder || []).forEach(c => ws.addConditionalFormatting({ ref: ref(c), rules: [
+    { type: 'expression', formulae: [isT('HA', 'HB', 'HC')], priority: 2, style: { font: { bold: true } } }] }));
+  ws.addConditionalFormatting({ ref: ref(st), rules: [{ type: 'cellIs', operator: 'equal', formulae: ['"Sudah diperiksa"'], priority: 4, style: { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFEBF1DE' } } } }] });
 }
 function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa Vhc Out, lalu Work In Process) dengan jarak di antaranya
   const THIN = { style: 'thin', color: { argb: 'FF000000' } }, BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
