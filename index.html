@@ -949,7 +949,16 @@ const BA_CFG = {
     { t: 'Unit PKB/WO Batal', r: /batal/ }
   ], ev: [2, 3, 1] }
 };
-function baCfg() { return BA_CFG[S.cur] || BA_CFG.AM; }
+/* Aturan lama (sama dengan sheet Hasil Excel) dipakai untuk export biasa/Semua tab: baris kosong masuk Work In Process (Body Repair: Tunggu Penjelasan SA),
+   semua baris tampil termasuk yang 0. Dashboard dan Export Periksa SIKK memakai aturan baru (baris kosong = Belum terklasifikasi). */
+const BA_CFG_LEG = {
+  AM: Object.assign({}, BA_CFG.AM, { blank: 4 }),
+  PF: Object.assign({}, BA_CFG.PF, { blank: 4 }),
+  BP: Object.assign({}, BA_CFG.BP, { blank: 12, lines: BA_CFG.BP.lines.concat([{ t: 'Unit PKB/WO Tunggu Penjelasan SA' }]) }),
+  OX: Object.assign({}, BA_CFG.OX, { blank: 1 })
+};
+let BA_LEG = false;
+function baCfg() { const c = BA_CFG[S.cur] || BA_CFG.AM; return BA_LEG ? (BA_CFG_LEG[S.cur] || c) : c; }
 const BA_INFO = /^\s*jumlah\s+(wo|sikk|vehicle\s*out)\b/i;   // baris keterangan di sheet ("Jumlah WO : 18.577"), bukan data
 function baIsInfo(r) { return BA_INFO.test(r[1] || '') || BA_INFO.test(r[2] || '') || BA_INFO.test(r[3] || ''); }
 function baIdx(r) {
@@ -964,7 +973,7 @@ function baIdx(r) {
 const BA_MEMO = { out: null, v: null };
 function baCompute() {
   const d = scoped(); if (!d || !d.out) return null;
-  if (BA_MEMO.out === d.out) return BA_MEMO.v;
+  if (BA_MEMO.out === d.out && BA_MEMO.leg === BA_LEG) return BA_MEMO.v;
   const cnt = new Array(baCfg().lines.length).fill(0); let un = 0; const unTxt = new Map(), combo = new Map();
   const gen = x => val(x).replace(/\d{1,2}\/\d{1,2}\/\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g, '<tgl>').replace(/\d{3,}\/[A-Za-z]+\/[A-Za-z]+\/\d+(?:\/\d+)?/g, '<no>').replace(/\d{3,}/g, '<n>');
   let skip = 0;
@@ -977,7 +986,7 @@ function baCompute() {
     else { un++; const k = (val(r[12]) || '(kosong)') + '  |  ' + (val(r[13]) || '(kosong)'); unTxt.set(k, (unTxt.get(k) || 0) + 1); }
   }
   const v = { cnt, un, combo: Array.from(combo.entries()).sort((a, b) => b[1].n - a[1].n), total: d.out.length - skip, unTop: Array.from(unTxt.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8) };
-  BA_MEMO.out = d.out; BA_MEMO.v = v; return v;
+  BA_MEMO.out = d.out; BA_MEMO.leg = BA_LEG; BA_MEMO.v = v; return v;
 }
 function baTitle() {
   let a = null;                                  // tanggal = TglWO paling baru di Data Terbaru (seluruh data, tidak ikut filter periode)
@@ -989,8 +998,9 @@ function baTitle() {
 function baView(all) {      // baris berjumlah 0 tidak ditampilkan (nomor tetap berurutan); all = tampilkan semua baris (untuk Export Periksa SIKK yang berumus)
   const b = baCompute(); if (!b) return { head: [], rows: [] };
   const rows = [], idx = [];
-  baCfg().lines.forEach((ln, i) => { if (all || b.cnt[i] > 0) { rows.push([all ? i + 1 : rows.length + 1, ln.t, b.cnt[i]]); idx.push(i); } });
-  if (b.un) { rows.push([all ? baCfg().lines.length + 1 : rows.length + 1, 'Belum terklasifikasi', b.un]); idx.push(null); }
+  const leg = BA_LEG;
+  baCfg().lines.forEach((ln, i) => { if (all || leg || b.cnt[i] > 0) { rows.push([all ? i + 1 : rows.length + 1, ln.t, b.cnt[i]]); idx.push(i); } });
+  if (b.un) { rows.push([leg ? '' : (all ? baCfg().lines.length + 1 : rows.length + 1), 'Belum terklasifikasi', b.un]); idx.push(null); }
   rows.push(['', 'Grand Total', b.total]); idx.push(null);
   return { idx, head: ['No', 'Description', 'Jumlah'], rows, pre: ['BERITA ACARA', baTitle() + (periodLabel() ? ' | Periode ' + periodLabel() : '')] };
 }
@@ -1115,8 +1125,8 @@ const TAB_ORDER = TAB_ORDER_ALL.slice();   // dipersempit sesuai akses saat logi
 const SRC_TXT = { SIKK: 'SIKK No', WO: 'No WO', NONE: 'Tidak ketemu' };
 const PDF_MAX = 5000;
 
-function exportItem(tab, active) {        // active = ikut filter, pencarian dan urutan tab yang sedang dibuka
-  if (tab === 'ba') { const b = baView(); return { tab, title: TAB_LABEL.ba, head: b.head, rows: b.rows.concat(b.extra ? [['', '', '']].concat(b.extra) : []), pre: b.pre }; }
+function exportItem(tab, active, periksa) {        // active = ikut filter, pencarian dan urutan tab yang sedang dibuka
+  if (tab === 'ba') { let b; BA_LEG = !periksa; try { b = baView(BA_LEG); } finally { BA_LEG = false; } return { tab, title: TAB_LABEL.ba, head: b.head, rows: b.rows.concat(b.extra ? [['', '', '']].concat(b.extra) : []), pre: b.pre }; }
   const keep = S.tab; S.tab = tab;
   try {
     const v = active ? filtered() : curView();
@@ -1178,17 +1188,20 @@ async function exportPeriksa() {
     // Per No SIKK: baris yang masuk daftar Recheck dikosongkan (Keterangan, Fisik SIKK, Tgl Keluar Mobil, Tgl Pelunasan) untuk diisi;
     // baris di luar bulan berjalan pada tabel SIKK No tanpa Vhc Out tidak dikosongkan karena sudah dianggap diperiksa
     const blankWO = new Set();
-    rc.blocks.forEach(bl => bl.rows.forEach((r, i) => { if (!(bl.old && bl.old[i]) && val(r[3])) blankWO.add(String(r[3]).trim()); }));
+    rc.blocks.forEach((bl, bi) => bl.rows.forEach((r, i) => { if (bi === 0 && val(r[12])) return;   // SIKK No tanpa Vhc Out yang Keterangannya sudah terisi: tetap di Per No SIKK (otomatis berstatus Sudah diperiksa)
+      if (!(bl.old && bl.old[i]) && val(r[3])) blankWO.add(String(r[3]).trim()); }));
     const klSnap = [];      // (tidak dipakai lagi) sel Per No SIKK yang kosong dihitung sebagai Keterangan kosong
     perSikk.rows.forEach((r, i) => { klSnap[i] = null; if (blankWO.has(String(r[3]).trim())) { for (let c = 12; c < SI() - 1; c++) r[c] = ''; } });
-    const baIt = exportItem('ba', false); baIt.rows = baView(true).rows.slice();      // semua baris (termasuk yang 0) karena angkanya berumus dan bisa berubah
+    const baIt = exportItem('ba', false, true); baIt.rows = baView(true).rows.slice();      // semua baris (termasuk yang 0) karena angkanya berumus dan bisa berubah
     if (!baIt.rows.some(r => r[1] === 'Belum terklasifikasi')) { const gi = baIt.rows.findIndex(r => r[1] === 'Grand Total'); baIt.rows.splice(gi < 0 ? baIt.rows.length : gi, 0, [baCfg().lines.length + 1, 'Belum terklasifikasi', 0]); }
     baIt.baF = { n: perSikk.rows.length, col: XLSX_COL(3 + baCfg().ev.length) };     // kolom hasil di sheet Klasifikasi
     const klIt = { tab: 'klas', title: 'Klasifikasi', head: [], rows: [], n: perSikk.rows.length, snap: klSnap };
-    const items = [db, sh, perTgl, perSikk, rc, baIt, klIt];
+    rc.title = 'Recheck Data';      // sheet sumber; sheet "Recheck" (tampilan) mengambil dari sini dengan rumus
+    const rcv = { tab: 'recheckview', title: 'Recheck', src: rc };
+    const items = [db, sh, perTgl, perSikk, rcv, baIt, klIt, rc];
     // tanpa kolom Sumber Data, dan kolom P (indeks 15) tanpa garis
     items.forEach(it => {
-      if (it.tab === 'ba' || it.tab === 'db' || it.tab === 'klas') return;
+      if (it.tab === 'ba' || it.tab === 'db' || it.tab === 'klas' || it.tab === 'recheckview') return;
       const si = SI(); it.head = it.head.slice(0, si); it.noBorder = [si - 1];
       if (it.rows) it.rows = it.rows.map(r => r.slice(0, si));
       if (it.blocks) it.blocks.forEach(bl => { bl.rows = bl.rows.map(r => r.slice(0, si)); });
@@ -1212,7 +1225,9 @@ function exportPDF(items, scope, base) {
   items.forEach((it, idx) => {
     if (idx > 0) doc.addPage();
     const cut = it.rows.length > PDF_MAX;
-    const body = cut ? it.rows.slice(0, PDF_MAX) : it.rows;
+    let body = cut ? it.rows.slice(0, PDF_MAX) : it.rows;
+    const isBA = it.tab === 'ba';
+    if (isBA) body = body.map(r => [r[0], r[1], (r[2] === '' || r[2] == null || isNaN(+r[2])) ? (r[2] == null ? '' : r[2]) : fnum(+r[2])]);      // Berita Acara: angka berpemisah ribuan (15.736)
     doc.setFontSize(15); doc.setTextColor(22, 32, 46);
     doc.text('SIKK ' + br.name + ' - ' + it.title, 10, 13);
     doc.setFontSize(9); doc.setTextColor(102, 112, 133);
@@ -1223,6 +1238,8 @@ function exportPDF(items, scope, base) {
       styles: { fontSize: 6.5, cellPadding: 1.1, overflow: 'ellipsize' },
       headStyles: { fillColor: [27, 53, 86], textColor: 255, fontSize: 6.8 },
       alternateRowStyles: { fillColor: [247, 249, 252] },
+      columnStyles: isBA ? { 0: { halign: 'right', cellWidth: 20 }, 2: { halign: 'right', cellWidth: 40 } } : {},
+      didParseCell: isBA ? (d => { if (d.section === 'head' && (d.column.index === 0 || d.column.index === 2)) d.cell.styles.halign = 'right'; }) : undefined,
       margin: { left: 10, right: 10, top: 14, bottom: 12 }
     });
   });
@@ -1303,6 +1320,77 @@ function xlPick(lk, c, row) {      // INDEX/MATCH ke sheet Per No SIKK berdasark
   const L = XLSX_COL(c), rg = "'" + lk.sheet + "'!";
   return 'INDEX(' + rg + '$' + L + '$8:$' + L + '$' + (7 + lk.n) + ',MATCH($D' + row + ',' + rg + '$D$8:$D$' + (7 + lk.n) + ',0))';
 }
+function recheckPrep(it) {      // Status Periksa menempati kolom P (Otoxpert: Q); Kolom P (catatan) bergeser satu kolom ke kanan. Keduanya tanpa garis
+  if (it.prepped) return; it.prepped = true; it.stIdx = -1;
+  if (it.lookup) {
+    const k = it.head.length - 1; it.stIdx = k;
+    it.head = it.head.slice(0, k).concat(['Status Periksa', it.head[k]]);
+    it.blocks.forEach(bl => { bl.rows = bl.rows.map(r => r.slice(0, k).concat(['', r[k]])); });
+    it.noBorder = [k, k + 1];
+  }
+}
+/* Sheet "Recheck" (Export Periksa SIKK): tabel Belum diperiksa (SIKK No tanpa Vhc Out, Work In Process) dan di bawahnya satu tabel Sudah diperiksa.
+   Isinya diambil dengan rumus dari sheet sumber "Recheck Data", jadi baris berpindah sendiri begitu Per No SIKK diisi. */
+function xlRecheckView(ws, vi) {
+  const it = vi.src; recheckPrep(it);
+  const THIN = { style: 'thin', color: { argb: 'FF000000' } }, BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+  const YEL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+  const F10 = { name: 'Arial', size: 10 }, F10B = { name: 'Arial', size: 10, bold: true };
+  const nc = it.head.length, st = it.stIdx, hasHead = it.head.map(h => !(h === '' || h == null));
+  const DT = /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i, DTT = /^(sikk tgl|vhc out)$/i;
+  const fmts = it.head.map((h, c) => { const hn = String(h).trim(); return DT.test(hn) ? 'dd/mm/yyyy' : DTT.test(hn) ? 'dd/mm/yyyy  hh:mm:ss' : ((it.lookup && c !== st && it.lookup.cols.includes(c > st ? c - 1 : c) && (c > st ? c - 1 : c) >= 14) ? 'dd/mm/yyyy' : null); });
+  const FW = xlFit(it.head, [].concat(...it.blocks.map(b => b.rows)));
+  FW.forEach((w, c) => { ws.getColumn(c + 1).width = w; });
+  const n1 = it.blocks[0].rows.length, n2 = it.blocks[1].rows.length;
+  const SRC = "'Recheck Data'!", ST = XLSX_COL(st);
+  const s1 = 5, e1 = 4 + n1, s2 = 10 + n1, e2 = 9 + n1 + n2;                       // baris data di sheet sumber
+  const rng = (c, a, b) => SRC + '$' + XLSX_COL(c) + '$' + a + ':$' + XLSX_COL(c) + '$' + b;
+  const HP = nc + 3;                                                                 // kolom bantu di sheet ini (disembunyikan): posisi baris sumber
+  const hp = XLSX_COL(HP - 1), RB = XLSX_COL(nc + 2), RD = XLSX_COL(nc + 3);         // kolom peringkat di sheet sumber
+  ws.getColumn(HP).hidden = true;
+  const rk = (col, a, b) => SRC + '$' + col + '$' + a + ':$' + col + '$' + b;
+  ws.getCell('A1').value = 'RECHECK'; ws.getCell('A1').font = { name: 'Arial', size: 14, bold: true };
+  const bordCols = []; for (let c = 0; c < nc; c++) if (hasHead[c] && !(it.noBorder || []).includes(c)) bordCols.push(c);
+  const cfBorder = (a, b) => { if (b < a) return; bordCols.forEach(c => ws.addConditionalFormatting({ ref: XLSX_COL(c) + a + ':' + XLSX_COL(c) + b, rules: [{ type: 'expression', formulae: ['$' + hp + a + '<>""'], priority: 1, style: { border: BOX } }] })); };
+  const header = r => it.head.forEach((h, c) => {
+    if (!hasHead[c]) return;
+    const x = ws.getCell(r, c + 1); x.value = h; x.font = F10B; x.alignment = { horizontal: 'center', vertical: 'top' };
+    if (!(it.noBorder || []).includes(c)) { x.fill = YEL; x.border = BOX; }
+  });
+  const label = (r, f) => { const x = ws.getCell(r, 1); x.value = { formula: f }; x.font = { name: 'Arial', size: 11, bold: true }; };
+  const cell = (r, c, f) => { const x = ws.getCell(r, c + 1); x.value = { formula: f }; x.font = c === st ? F10B : F10; x.alignment = { vertical: 'top' }; if (fmts[c]) x.numFmt = fmts[c]; };
+  const pull = (c, a, b, pos) => 'IF(INDEX(' + rng(c, a, b) + ',' + pos + ')="","",INDEX(' + rng(c, a, b) + ',' + pos + '))';
+  // tabel belum diperiksa (blok 1 dan 2)
+  const belum = (lblRow, a, b, n, lab) => {
+    label(lblRow, '"' + lab.replace(/"/g, '""') + ' - belum diperiksa ("&TEXT(' + (n ? 'COUNT(' + rk(RB, a, b) + ')' : '0') + ',"#,##0")&" baris)"');
+    header(lblRow + 1);
+    for (let k = 1; k <= n; k++) {
+      const r = lblRow + 1 + k;
+      ws.getCell(hp + r).value = { formula: 'IFERROR(MATCH(' + k + ',' + rk(RB, a, b) + ',0),"")' };
+      for (let c = 0; c < nc; c++) if (hasHead[c]) cell(r, c, 'IF($' + hp + r + '="","",' + pull(c, a, b, '$' + hp + r) + ')');
+    }
+    cfBorder(lblRow + 2, lblRow + 1 + n);
+  };
+  const l1 = 3, l2 = 8 + n1, l3 = 13 + n1 + n2;
+  belum(l1, s1, e1, n1, it.blocks[0].label);
+  belum(l2, s2, e2, n2, it.blocks[1].label);
+  // tabel sudah diperiksa (gabungan kedua tabel), diambil dari rentang sumber s1..e2
+  label(l3, '"Sudah diperiksa ("&TEXT(COUNT(' + rk(RD, s1, e2) + '),"#,##0")&" baris)"');
+  header(l3 + 1);
+  for (let k = 1; k <= n1 + n2; k++) {
+    const r = l3 + 1 + k;
+    ws.getCell(hp + r).value = { formula: 'IFERROR(MATCH(' + k + ',' + rk(RD, s1, e2) + ',0),"")' };
+    for (let c = 0; c < nc; c++) if (hasHead[c]) cell(r, c, 'IF($' + hp + r + '="","",' + pull(c, s1, e2, '$' + hp + r) + ')');
+  }
+  // sheet sumber: kolom bantu kolom A = nomor baris relatif; di tabel 1 dan 2 nomor baris dihitung dari ROW() sheet sumber
+  const stL = XLSX_COL(st);
+  [[l1 + 2, l1 + 1 + n1], [l2 + 2, l2 + 1 + n2], [l3 + 2, l3 + 1 + n1 + n2]].forEach(([a, b]) => {
+    if (b < a) return;
+    ws.addConditionalFormatting({ ref: stL + a + ':' + stL + b, rules: [{ type: 'cellIs', operator: 'equal', formulae: ['"Sudah diperiksa"'], priority: 2, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFEBF1DE' } } } }] });
+  });
+  cfBorder(l3 + 2, l3 + 1 + n1 + n2);
+  ws.views = [{ state: 'frozen', ySplit: 4 }];
+}
 function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa Vhc Out, lalu Work In Process) dengan jarak di antaranya
   const THIN = { style: 'thin', color: { argb: 'FF000000' } }, BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
   const YEL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
@@ -1311,13 +1399,7 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
               PF: [8.7, 17.5, 18.4, 23.5, 8.4, 23.5, 41.3, 18.8, 19.1, 18.8, 27.2, 8.1, 16, 27.6, 14.9, 13.1, 14],
               BP: [8.7, 16.4, 17.4, 22.5, 10.1, 20.8, 40.9, 18.8, 19.1, 18.8, 27.2, 8.1, 60, 25.9, 14.9, 13.1, 14],
               OX: [8.7, 16.4, 17.4, 19, 7, 35.2, 42.4, 18.8, 19.4, 7.3, 11.9, 8.5, 84.5, 31.6, 14.9, 14.9, 13.1, 14] }[S.cur] || [];
-  let stIdx = -1;
-  if (it.lookup) {      // Status Periksa menempati kolom P (Otoxpert: Q); Kolom P (catatan) bergeser satu kolom ke kanan. Keduanya tanpa garis
-    const k = it.head.length - 1; stIdx = k;
-    it.head = it.head.slice(0, k).concat(['Status Periksa', it.head[k]]);
-    it.blocks.forEach(bl => { bl.rows = bl.rows.map(r => r.slice(0, k).concat(['', r[k]])); });
-    it.noBorder = [k, k + 1];
-  }
+  recheckPrep(it); const stIdx = it.stIdx;
   const sc = c => (stIdx >= 0 && c > stIdx) ? c - 1 : c;      // kolom asal di sheet Per No SIKK
   const nc = it.head.length, hasHead = it.head.map(h => !(h === '' || h == null));
   const FW = xlFit(it.head, [].concat(...it.blocks.map(b => b.rows)));
@@ -1387,8 +1469,19 @@ function xlRecheck(ws, it) {      // satu sheet berisi dua tabel (SIKK No tanpa 
       const L = ws.getColumn(stIdx + 1).letter;
       ws.addConditionalFormatting({ ref: L + rStart + ':' + L + (rStart + bl.rows.length - 1), rules: [{ type: 'cellIs', operator: 'equal', formulae: ['"Sudah diperiksa"'], priority: 1, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFEBF1DE' } } } }] });
     }
+    if (it.lookup && bl.rows.length) {       // kolom bantu (disembunyikan): peringkat baris belum diperiksa / sudah diperiksa, dipakai sheet "Recheck"
+      const PS = XLSX_COL(stIdx), kb = nc + 3, kd = nc + 4, n = bl.rows.length;
+      ws.getColumn(kb).hidden = true; ws.getColumn(kd).hidden = true;
+      for (let i = 0; i < n; i++) {
+        const rr = rStart + i, st = PS + rr;
+        ws.getCell(rr, kb).value = { formula: 'IF(' + st + '="",SUMPRODUCT(--(' + PS + '$' + rStart + ':' + st + '="")),"")' };
+        ws.getCell(rr, kd).value = { formula: 'IF(' + st + '<>"",' + (bi === 0 ? '' : '$' + XLSX_COL(kd - 1) + '$1+') + 'SUMPRODUCT(--(' + PS + '$' + rStart + ':' + st + '<>"")),"")' };
+      }
+      if (bi === 0) ws.getCell(1, kd).value = { formula: 'SUMPRODUCT(--(' + PS + '$' + rStart + ':' + PS + (rStart + n - 1) + '<>""))' };      // jumlah sudah diperiksa di tabel 1
+    }
     r++;
   });
+  if (it.lookup && it.blocks[0].rows.length === 0) ws.getCell(1, nc + 4).value = 0;
   ws.views = [{ state: 'frozen', ySplit: 4 }];             // beku sampai baris judul kolom pertama
 }
 async function exportXLSX(items, scope, base) {
@@ -1400,6 +1493,7 @@ async function exportXLSX(items, scope, base) {
     const ws = wb.addWorksheet(String(it.title).replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31));
     if (it.tab === 'recheck') { xlRecheck(ws, it); return; }
     if (it.tab === 'klas') { xlKlas(ws, it); return; }
+    if (it.tab === 'recheckview') { xlRecheckView(ws, it); return; }
     if (it.pre) {
       ws.getColumn(1).width = 9.18; ws.getColumn(2).width = 81.27; ws.getColumn(3).width = 19.45;
       ws.mergeCells('A2:C2');
@@ -1509,7 +1603,7 @@ function exportXLS(items, scope, base) {
   if (typeof ExcelJS !== 'undefined') return exportXLSX(items, scope, base);
   if (typeof XLSX === 'undefined') throw new Error('Library Excel belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
   const wb = XLSX.utils.book_new();
-  items.filter(it => it.tab !== 'recheck' && it.tab !== 'klas').forEach(it => {
+  items.filter(it => it.tab !== 'recheck' && it.tab !== 'klas' && it.tab !== 'recheckview').forEach(it => {
     const off = it.pre ? it.pre.length + 1 : 0;   // baris judul di atas tabel (Berita Acara)
     const ws = XLSX.utils.aoa_to_sheet((it.pre ? it.pre.map(x => [x]).concat([[]]) : []).concat([it.head], it.rows));
     // sel kosong benar-benar dikosongkan (teks "" dihitung Excel sebagai terisi saat kolom di-blok)
