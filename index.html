@@ -1183,7 +1183,9 @@ async function exportPeriksa() {
     perTgl.rows.forEach((r, n) => { r[0] = n + 1; });
     // Sheet1 dan Per Tgl WO: kolom Keterangan, Fisik SIKK, Tgl Keluar Mobil, Kolom P berupa rumus yang membaca sheet Per No SIKK
     const lk = { sheet: 'Per No SIKK', n: perSikk.rows.length, cols: Array.from({ length: SI() - 12 }, (_, i) => 12 + i) };
-    sh.lookup = lk; perTgl.lookup = lk;
+    // Otoxpert: kolom Satpam (10) di Sheet1 dan Per Tgl WO juga berupa rumus dari Per No SIKK (Recheck tetap memakai lk)
+    const lkS = S.cur === 'OX' ? { sheet: lk.sheet, n: lk.n, cols: [10].concat(lk.cols) } : lk;
+    sh.lookup = lkS; perTgl.lookup = lkS;
     const rc = recheckItem(); rc.lookup = lk;
     { const b0 = rc.blocks[0], keep = b0.rows.map(r => !val(r[12]));      // SIKK No tanpa Vhc Out: hanya yang Keterangannya kosong yang perlu dicek; yang sudah terisi tidak ditampilkan dan tetap utuh di Per No SIKK
       b0.old = b0.old.filter((_, i) => keep[i]); b0.rows = b0.rows.filter((_, i) => keep[i]).map((r, i) => { r = r.slice(); r[0] = i + 1; return r; }); }
