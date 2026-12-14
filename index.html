@@ -1200,8 +1200,8 @@ async function exportPeriksa() {
     if (!baIt.rows.some(r => r[1] === 'Belum terklasifikasi')) { const gi = baIt.rows.findIndex(r => r[1] === 'Grand Total'); baIt.rows.splice(gi < 0 ? baIt.rows.length : gi, 0, [baCfg().lines.length + 1, 'Belum terklasifikasi', 0]); }
     baIt.baF = { n: perSikk.rows.length, col: XLSX_COL(3 + baCfg().ev.length) };     // kolom hasil di sheet Klasifikasi
     const klIt = { tab: 'klas', title: 'Klasifikasi', head: [], rows: [], n: perSikk.rows.length, snap: klSnap };
-    rc.title = 'Recheck Data';      // sheet sumber; sheet "Recheck" (tampilan) mengambil dari sini dengan rumus
-    const rcvA = { tab: 'recheckview', part: 'A', title: 'Recheck SIKK', src: rc }, rcvB = { tab: 'recheckview', part: 'B', title: 'Recheck WIP', src: rc }, rcvC = { tab: 'recheckview', part: 'C', title: 'Sudah Diperiksa', src: rc };
+    rc.title = 'Cek Data';      // sheet sumber; sheet "Recheck" (tampilan) mengambil dari sini dengan rumus
+    const rcvA = { tab: 'recheckview', part: 'A', title: 'Cek SIKK', src: rc }, rcvB = { tab: 'recheckview', part: 'B', title: 'Cek WIP', src: rc }, rcvC = { tab: 'recheckview', part: 'C', title: 'Sudah Diperiksa', src: rc };
     const items = [db, sh, perTgl, perSikk, rcvA, rcvB, rcvC, baIt, klIt, rc];
     // tanpa kolom Sumber Data, dan kolom P (indeks 15) tanpa garis
     items.forEach(it => {
@@ -1346,7 +1346,7 @@ function xlRecheckView(ws, vi) {
   const FW = xlFit(it.head, [].concat(...it.blocks.map(b => b.rows)));
   FW.forEach((w, c) => { ws.getColumn(c + 1).width = w; });
   const n1 = it.blocks[0].rows.length, n2 = it.blocks[1].rows.length;
-  const SRC = "'Recheck Data'!";
+  const SRC = "'Cek Data'!";
   const s1 = 5, e1 = 4 + n1, s2 = 10 + n1, e2 = 9 + n1 + n2;
   const rk = (col, a, b) => SRC + '$' + col + '$' + a + ':$' + col + '$' + b;
   const RB = XLSX_COL(nc + 2), RD = XLSX_COL(nc + 3);                                 // kolom peringkat di sheet sumber
@@ -1480,7 +1480,7 @@ async function exportXLSX(items, scope, base) {
   const ACC = '_(* #,##0_);_(* \\(#,##0\\);_(* "-"_);_(@_)';
   items.forEach(it => {
     const ws = wb.addWorksheet(String(it.title).replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31));
-    if (it.tab === 'klas' || (it.tab === 'recheckview' && it.part === 'C') || (it.tab === 'recheck' && it.title === 'Recheck Data')) ws.state = 'hidden';      // sheet pembantu disembunyikan otomatis (rumus tetap jalan)
+    if (it.tab === 'klas' || (it.tab === 'recheckview' && it.part === 'C') || (it.tab === 'recheck' && it.title === 'Cek Data')) ws.state = 'hidden';      // sheet pembantu disembunyikan otomatis (rumus tetap jalan)
     if (it.tab === 'recheck') { xlRecheck(ws, it); return; }
     if (it.tab === 'klas') { xlKlas(ws, it); return; }
     if (it.tab === 'recheckview') { xlRecheckView(ws, it); return; }
