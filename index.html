@@ -553,11 +553,14 @@ function build(d, br, sb, am, sa) {
     // SA THS (GR Adam Malik: Fahmi Siregar, GR Flamboyan: Ade Tri Syahputra): Keterangan kosong dan belum ada SIKK No -> langsung diisi
     const thsRe = (BA_CFG[br.key] || {}).ths;
     if (!ket && !sn && thsRe && thsRe.test(norm(adv) + ' ' + norm(advName))) ket = 'Unit THS Tidak Masuk Bengkel';
+    // Vhc Out terisi: Keterangan Work In Process (WIP) dari Data Sebelumnya dihapus, Fisik SIKK '-' dan Tgl Keluar Mobil lama ikut dilepas; Tgl Keluar Mobil diisi tanggal Vhc Out
+    let wipClr = false;
+    if (ket && parseTgl(r[A.out]) && WIPRE.test(norm(ket))) { ket = ''; wipClr = true; }
     const row = [
       A.no >= 0 ? val(r[A.no]) : String(out.length + 1),
       val(r[A.tglWO]), fmtPol(r[A.pol]), wn, adv, advName, val(r[A.nama]),
       val(r[A.sikkTgl]), sn, val(r[A.out]), val(r[A.sat]) || (m && T.satSb >= 0 ? val(m[T.satSb]) : ''), val(r[A.op]),
-      ket, (m ? val(m[T.fisik]) : '') || (ket ? '-' : ''), (m ? fmtTglD(val(m[T.keluar])) : '') || (parseTgl(r[A.out]) ? fmtTglD(r[A.out]) : '') || (ket ? '-' : '')].concat(T.pel >= 0 ? [m ? fmtTgl(val(m[T.pel])) : ''] : [], [m ? fmtTgl(val(m[T.p])) : '', src]);
+      ket, (m && !wipClr ? val(m[T.fisik]) : (m && val(m[T.fisik]) !== '-' ? val(m[T.fisik]) : '')) || (ket ? '-' : ''), (m && !wipClr ? fmtTglD(val(m[T.keluar])) : '') || (parseTgl(r[A.out]) ? fmtTglD(r[A.out]) : '') || (ket ? '-' : '')].concat(T.pel >= 0 ? [m ? fmtTgl(val(m[T.pel])) : ''] : [], [m ? fmtTgl(val(m[T.p])) : '', src]);
     out.push(row); dbSat.push(val(r[A.sat]));
     stat.total++;
     if (src === 'SIKK') stat.sikk++; else if (src === 'WO') stat.wo++; else stat.none++;
