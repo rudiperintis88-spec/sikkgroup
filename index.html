@@ -1347,7 +1347,8 @@ function xlRecheckView(ws, vi) {
   const DT = /^(tglwo|tgl keluar mobil|tgl pelunasan)$/i, DTT = /^(sikk tgl|vhc out)$/i;
   const fmts = it.head.map((h, c) => { const hn = String(h).trim(); return DT.test(hn) ? 'dd/mm/yyyy' : DTT.test(hn) ? 'dd/mm/yyyy  hh:mm:ss' : ((it.lookup && c !== st && it.lookup.cols.includes(c > st ? c - 1 : c) && (c > st ? c - 1 : c) >= 14) ? 'dd/mm/yyyy' : null); });
   const FW = xlFit(it.head, [].concat(...it.blocks.map(b => b.rows)));
-  FW.forEach((w, c) => { ws.getColumn(c + 1).width = w; });
+  const skip = vi.part !== 'C' ? st : -1, dc = c => (skip >= 0 && c > skip ? c - 1 : c);      // Cek SIKK dan Cek WIP: kolom Status Periksa tidak dipakai
+  FW.forEach((w, c) => { if (c !== skip) ws.getColumn(dc(c) + 1).width = w; });
   const n1 = it.blocks[0].rows.length, n2 = it.blocks[1].rows.length;
   const SRC = "'Cek Data'!";
   const s1 = 5, e1 = 4 + n1, s2 = 10 + n1, e2 = 9 + n1 + n2;
@@ -1362,24 +1363,24 @@ function xlRecheckView(ws, vi) {
   const posF = k => part === 'A' ? 'MATCH(' + k + ',' + rk(RB, s1, e1) + ',0)' : part === 'B' ? 'MATCH(' + k + ',' + rk(RB, s2, e2) + ',0)+' + (s2 - s1) : 'MATCH(' + k + ',' + rk(RD, s1, e2) + ',0)';
   ws.getCell('A1').value = title.toUpperCase(); ws.getCell('A1').font = { name: 'Arial', size: 14, bold: true };
   it.head.forEach((h, c) => {
-    if (!hasHead[c]) return;
-    const x = ws.getCell(3, c + 1); x.value = h; x.font = F10B; x.alignment = { horizontal: 'center', vertical: 'top' };
+    if (!hasHead[c] || c === skip) return;
+    const x = ws.getCell(3, dc(c) + 1); x.value = h; x.font = F10B; x.alignment = { horizontal: 'center', vertical: 'top' };
     if (!(it.noBorder || []).includes(c)) { x.fill = YEL; x.border = BOX; }
   });
   for (let k = 1; k <= n; k++) {
     const r = 3 + k;
     ws.getCell(hs + r).value = { formula: 'IFERROR(' + posF(k) + ',"")' };
     for (let c = 0; c < nc; c++) {
-      if (!hasHead[c]) continue;
+      if (!hasHead[c] || c === skip) continue;
       const col = rk(XLSX_COL(c), s1, e2);
       const f = 'IF($' + hs + r + '="","",' + (c === 0 ? k : 'IF(INDEX(' + col + ',$' + hs + r + ')="","",INDEX(' + col + ',$' + hs + r + '))') + ')';
-      const x = ws.getCell(r, c + 1); x.value = { formula: f }; x.font = c === st ? F10B : F10; x.alignment = { vertical: 'top' };
+      const x = ws.getCell(r, dc(c) + 1); x.value = { formula: f }; x.font = c === st ? F10B : F10; x.alignment = { vertical: 'top' };
       if (fmts[c]) x.numFmt = fmts[c];
     }
   }
   if (n) {
-    bordCols.forEach(c => ws.addConditionalFormatting({ ref: XLSX_COL(c) + '4:' + XLSX_COL(c) + (3 + n), rules: [{ type: 'expression', formulae: ['$' + hs + '4<>""'], priority: 1, style: { border: BOX } }] }));
-    ws.addConditionalFormatting({ ref: XLSX_COL(st) + '4:' + XLSX_COL(st) + (3 + n), rules: [{ type: 'cellIs', operator: 'equal', formulae: ['"Sudah diperiksa"'], priority: 2, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFEBF1DE' } } } }] });
+    bordCols.filter(c => c !== skip).forEach(c => ws.addConditionalFormatting({ ref: XLSX_COL(dc(c)) + '4:' + XLSX_COL(dc(c)) + (3 + n), rules: [{ type: 'expression', formulae: ['$' + hs + '4<>""'], priority: 1, style: { border: BOX } }] }));
+    if (skip < 0) ws.addConditionalFormatting({ ref: XLSX_COL(st) + '4:' + XLSX_COL(st) + (3 + n), rules: [{ type: 'cellIs', operator: 'equal', formulae: ['"Sudah diperiksa"'], priority: 2, style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFEBF1DE' } } } }] });
   }
   ws.views = [{ state: 'frozen', ySplit: 3 }];
 }
